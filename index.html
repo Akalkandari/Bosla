@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="tac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://tiles.openfreemap.org https://tiles.maps.eox.at https://tiles.openseamap.org; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#0e110b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="بوصلة">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="referrer" content="no-referrer">
+<meta name="format-detection" content="telephone=no">
+<title>بوصلة البر والبحر</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="lib/maplibre-gl.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+  <div class="seg" role="group" aria-label="الوضع">
+    <button data-act="mode" data-v="land">البر</button><button data-act="mode" data-v="sea">البحر</button>
+  </div>
+  <button class="gps" id="gps" data-act="here"><i></i><span>GPS</span></button>
+  <button class="round" id="night" data-act="night" aria-label="الوضع الليلي الأحمر" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+</header>
+
+<main>
+  <section id="v-compass" class="view">
+    <div class="dialbox">
+      <svg id="dial" viewBox="-200 -200 400 400" role="img" aria-label="البوصلة"></svg>
+      <div class="read"><b id="hdg" dir="ltr">---°</b><span id="hdgName">البوصلة واقفة</span><small id="hdgNote"></small></div>
+      <button id="start" class="primary" data-act="start">شغّل البوصلة والـ GPS</button>
+    </div>
+    <div id="goto"></div>
+    <div class="acts">
+      <button class="primary" data-act="savehere"><svg viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11.2A7 7 0 0 0 5 9.8C5 14.8 12 21 12 21z"/><path d="M12 7v6M9 10h6"/></svg>احفظ موقعي الآن</button>
+      <button class="second" id="rec" data-act="rec"></button>
+    </div>
+  </section>
+
+  <section id="v-map" class="view" hidden>
+    <div id="map"></div>
+    <canvas id="radar" hidden></canvas>
+    <div class="maptop">
+      <div class="seg" role="group" aria-label="نوع الشاشة"><button data-act="mapkind" data-v="map">خريطة</button><button data-act="mapkind" data-v="radar">رادار</button></div>
+      <button class="chip onmap" data-act="area">احفظ أوفلاين</button>
+    </div>
+    <div class="mapside">
+      <button class="round onmap" data-act="sat" aria-label="صور القمر الصناعي"><svg viewBox="0 0 24 24"><path d="M12 3 3 8l9 5 9-5z"/><path d="m3 12.5 9 5 9-5M3 17l9 5 9-5" opacity=".6"/></svg></button>
+      <button class="round" data-act="north" aria-label="الشمال فوق أو اتجاهي فوق"><svg viewBox="0 0 24 24"><path d="M12 3 7 20l5-3.5L17 20z"/></svg></button>
+      <button class="round" data-act="center" aria-label="موقعي"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
+      <button class="round" data-act="zin" aria-label="قرّب"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button class="round" data-act="zout" aria-label="بعّد"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+    </div>
+    <div id="mapbar"></div>
+  </section>
+
+  <section id="v-places" class="view scroll" hidden>
+    <div class="top"><h1>مواقعي</h1><button class="chip solid" data-act="add">أضف إحداثية</button></div>
+    <input id="find" type="search" placeholder="دوّر بالاسم أو الملاحظة" aria-label="دوّر بمواقعي" autocomplete="off">
+    <div id="cats" class="chips"></div>
+    <div id="list"></div>
+  </section>
+
+  <section id="v-sky" class="view scroll" hidden></section>
+  <section id="v-more" class="view scroll" hidden></section>
+</main>
+
+<nav>
+  <button data-tab="compass"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></svg>البوصلة</button>
+  <button data-tab="map"><svg viewBox="0 0 24 24"><path d="m3 6 6-2.5 6 2.5 6-2.5v14.5L15 20.5 9 18l-6 2.5zM9 3.5V18M15 6v14.5"/></svg>الخريطة</button>
+  <button data-tab="places"><svg viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11.2A7 7 0 0 0 5 9.8C5 14.8 12 21 12 21z"/><circle cx="12" cy="10" r="2.5"/></svg>مواقعي</button>
+  <button data-tab="sky"><svg viewBox="0 0 24 24"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z"/></svg>السما</button>
+  <button data-tab="more"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>الإعدادات</button>
+</nav>
+
+<dialog id="sheet"><div id="sheetIn"></div></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<input id="file" type="file" accept=".json,application/json" hidden>
+<noscript>التطبيق يحتاج JavaScript.</noscript>
+<script src="geo.js"></script>
+<script src="map.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

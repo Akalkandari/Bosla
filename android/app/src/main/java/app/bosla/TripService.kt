@@ -82,7 +82,7 @@ class TripService : Service(), LocationListener {
             if (near.hit(d, s.optDouble("radius", 100.0), acc) && !MainActivity.visible) { val n = store.next(); val name = g.getString("name"); if (n != null) ring(2, ch(s), "وصلت $name", "الجاي $n") else ring(2, ch(s), "قربت من $name", "باقي ${Core.dist(d, s.optBoolean("sea"))}") }
         }
         if (acc <= 200) { fixAt = now; if (lost) { lost = false; notes.cancel(4) } }
-        s.optJSONObject("anchor")?.let { a -> val d = Core.between(l.latitude, l.longitude, a.getDouble("lat"), a.getDouble("lng")).first; if (guard.hit(d, a.optDouble("r", 40.0), acc, now)) alarm(d) }
+        s.optJSONObject("anchor")?.let { a -> val d = Core.between(l.latitude, l.longitude, a.getDouble("lat"), a.getDouble("lng")).first; far = d.toInt(); if (guard.hit(d, a.optDouble("r", 40.0), acc, now)) alarm(d) }
         val near = s.optDouble("riskR", 200.0); val risks = s.optJSONArray("risks")
         for (i in 0 until (risks?.length() ?: 0)) {
             val w = risks!!.getJSONObject(i); val k = "${w.optDouble("lat")},${w.optDouble("lng")}"; val d = Core.between(l.latitude, l.longitude, w.getDouble("lat"), w.getDouble("lng")).first
@@ -124,7 +124,7 @@ class TripService : Service(), LocationListener {
 
     companion object {
         const val STOP = "app.bosla.stop"; private const val HUSH = "app.bosla.hush"
-        @Volatile var ringing = false; @Volatile var live: TripService? = null
+        @Volatile var ringing = false; @Volatile var far = 0; @Volatile var live: TripService? = null
         fun busy(s: JSONObject) = listOf("goal", "rec", "anchor", "home").any { !s.isNull(it) }
         fun channels(c: Context) {
             val m = c.getSystemService(NOTIFICATION_SERVICE) as NotificationManager; val buzz = longArrayOf(0, 400, 150, 400, 150, 600)

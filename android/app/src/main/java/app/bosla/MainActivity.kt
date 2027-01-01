@@ -150,7 +150,7 @@ class MainActivity : Activity(), SensorEventListener {
         @JavascriptInterface fun share(t: String) = startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t), null))
         @JavascriptInterface fun save(name: String, text: String) = runOnUiThread { saving = text; runCatching { startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(if (name.endsWith(".json")) "application/json" else "application/octet-stream").putExtra(Intent.EXTRA_TITLE, name), 3) } }
         @JavascriptInterface fun hush() = runOnUiThread { TripService.live?.hush() }
-        @JavascriptInterface fun ringing() = TripService.ringing
+        @JavascriptInterface fun ringing() = if (TripService.ringing) TripService.far else 0
         @JavascriptInterface fun routeAt() = store.state.optJSONObject("route")?.optInt("i") ?: -1
         @JavascriptInterface fun say(t: String) = runOnUiThread { speak(t) }
         private fun clip() = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager

@@ -173,7 +173,7 @@ function steer(p) {
   else if (g.d > S.radius * 1.5) armed = true;
 }
 function lookout(p) {
-  const a = S.anchor; if (a) { const d = Geo.inv(a, p).d; if (guard.hit(d, a.r, p.acc, Date.now())) dragged(d); }
+  const a = S.anchor; if (a) { const d = Geo.inv(a, p).d; if (guard.hit(d, a.r, p.acc, Date.now())) dragged(d); const e = siren && $('#afar'); if (e) e.textContent = distT(d); }
   risky(p); homeward(); const g = goal(); if (g) guide(g);
 }
 function flash() { document.body.animate?.(['invert(1)', 'none', 'invert(1)', 'none'].map(filter => ({ filter, easing: 'steps(1)' })), { duration: matchMedia('(prefers-reduced-motion:reduce)').matches ? 1 : 900 }); }
@@ -246,7 +246,7 @@ function anchorSheet() {
 }
 function dragged(d) {
   if (siren) return; siren = setInterval(() => { if (!N) { beep(4); navigator.vibrate?.([700, 200, 700]); } }, 2500); if (!N) beep(4); flash();
-  sheet('المخطاف انسحب', `<p style="font-size:19px">بعدت ${distT(d)} عن مكان المخطاف.</p><button class="primary wide" data-act="anchorhush">عرفت، سكّت الصوت</button><button class="second wide" style="margin-top:10px" data-act="anchoroff">ارفع المخطاف</button><small>إذا سكّته وأنت للحين برا الدائرة، يرن مرة ثانية بعد 5 دقايق.</small>`);
+  sheet('المخطاف انسحب', `<p style="font-size:19px">بعدت <span id="afar">${distT(d)}</span> عن مكان المخطاف.</p><button class="primary wide" data-act="anchorhush">عرفت، سكّت الصوت</button><button class="second wide" style="margin-top:10px" data-act="anchoroff">ارفع المخطاف</button><small>إذا سكّته وأنت للحين برا الدائرة، يرن مرة ثانية بعد 5 دقايق.</small>`);
 }
 function quiet() { clearInterval(siren); siren = 0; guard.hush(Date.now()); N?.hush(); }
 
@@ -618,7 +618,7 @@ window.boslaDo = async () => {   // the widget's and the icon's buttons, and "st
   const ri = N.routeAt(); if (S.route && ri > S.route.i && ri < S.route.stops.length) { S.route.i = ri; armed = true; keep(); paint(); }   // stops reached in the dark
   if (N.stopped()) { S.goal = S.back = S.route = S.anchor = S.home = null; clearInterval(siren); siren = 0; if (track) await endRecord(); keep(); paint(); awake(); }
   if (track) { pull(); paint(); }
-  if (S.anchor && N.ringing()) { const p = here(); dragged(p ? Geo.inv(S.anchor, p).d : S.anchor.r); }
+  const far = S.anchor && N.ringing(); if (far) dragged(far);   // the service's metres: the page's own place is from before the screen went dark
   const a = N.action(); if (!a) return; if (siren) return; closeSheet();
   if (a === 'sos') sos(); else if (a === 'save') { tab('compass'); ACT.savehere(); } else if (a === 'radar') { S.kind = 'radar'; tab('map'); } else if (a === 'places' || a === 'sky') tab(a); else tab('compass');
 };

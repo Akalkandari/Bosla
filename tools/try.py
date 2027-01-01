@@ -91,7 +91,7 @@ def morning(): sh('input keyevent KEYCODE_WAKEUP'); sh('wm dismiss-keyguard'); t
 notes = lambda: sh('dumpsys notification --noredact')
 tap('أدوات'); shot('13-tools'); tap('حارس المخطاف'); tap('المخطاف نازل'); need(see('المخطاف:', 10), 'the anchor is watched'); adb('logcat', '-c')
 night(); walk(5, 29.376, 0); need('المخطاف انسحب' not in notes(), 'no alarm while the boat stays'); walk(8, 29.3764, .0004); n = notes(); need('المخطاف انسحب' in n, 'the anchor alarm rings with the screen off'); walk(8, 29.3796, .0004)
-need('خطر قريب' in notes(), 'danger is told with the screen off'); morning(); need(see('المخطاف انسحب', 10), 'the alarm is on the screen too'); shot('14-anchor'); tap('سكّت الصوت'); time.sleep(2)
+need('خطر قريب' in notes(), 'danger is told with the screen off'); morning(); need(see('المخطاف انسحب', 10), 'the alarm is on the screen too'); far = re.search(r'(\d+) متر', js("document.querySelector('#afar')?.innerText") or ''); need(far and int(far.group(1)) > 300, f'with the true distance ({far and far.group(1)})'); shot('14-anchor'); tap('سكّت الصوت'); time.sleep(2)
 live = [l for l in notes().split('NotificationRecord(')[1:] if P in l[:200] and 'المخطاف انسحب' in l.split('mHistory')[0][:6000] and 'id=3 ' in l[:300]]; need(not live, 'the alarm stops when answered')
 tap('أدوات'); tap('حارس المخطاف'); tap('ارفع المخطاف'); tap('أدوات'); tap('رحلة بأكثر'); tap('رحلة جديدة'); tap('أول'); tap('ثاني'); tap('احفظ وابدأ'); need(see('1 من 2', 10), 'the trip starts')
 night(); walk(16, 29.3832, .0004); need('وصلت أول' in notes(), 'first stop reached in the dark'); morning(); need(see('2 من 2', 10), 'the trip went on to the second stop'); shot('15-trip')

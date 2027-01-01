@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent" android:layoutDirection="rtl" android:theme="@android:style/Theme.DeviceDefault">
+    <ImageView android:id="@+id/card" android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/card" android:scaleType="fitXY" android:importantForAccessibility="no" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="18dp" android:paddingEnd="14dp">
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+            <TextView android:id="@+id/title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="15sp" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false"  />
+            <TextView android:id="@+id/big" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="30sp" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:textStyle="bold" android:layout_marginTop="3dp" />
+            <TextView android:id="@+id/where" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="15sp" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:layout_marginTop="2dp" />
+            <TextView android:id="@+id/sky" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="14sp" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:layout_marginTop="9dp" />
+        </LinearLayout>
+        <FrameLayout android:id="@+id/save" android:layout_width="56dp" android:layout_height="56dp" android:layout_marginStart="10dp" android:contentDescription="@string/save">
+            <ImageView android:id="@+id/saveBg" android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/button" android:importantForAccessibility="no" />
+            <ImageView android:id="@+id/saveIcon" android:layout_width="28dp" android:layout_height="28dp" android:layout_gravity="center" android:src="@drawable/pin_plus" android:importantForAccessibility="no" />
+        </FrameLayout>
+    </LinearLayout>
+</FrameLayout>

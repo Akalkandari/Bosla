@@ -1,6 +1,7 @@
 /* Bosla: screens, sensors, saved places, go-to, tracks, alerts, backup. Calculations are in geo.js, maps in map.js. */
 (function () {
 'use strict';
+const N = window.BoslaNative;   // the Android app's own side (android/); undefined on the web
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), ltr = s => `<span class="ltr">${esc(s)}</span>`;
 const svg = d => `<svg viewBox="0 0 24 24">${d}</svg>`, uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -23,7 +24,7 @@ const WA = ['شمال', 'شمال شرق', 'شرق', 'جنوب شرق', 'جنو�
 const FMT = [['dd', 'درجات عشرية (جوجل ماب)'], ['ddm', 'قارمن والبحر'], ['dms', 'درجات ودقائق وثواني'], ['utm', 'UTM'], ['mgrs', 'شبكة MGRS العسكرية'], ['link', 'رابط جوجل ماب']];
 
 const S = Object.assign({ theme: 'tac', night: false, sea: false, mag: false, radius: 100, sound: true, ride: true, fmt: 'ddm', tab: 'compass', kind: 'map', sat: false, up: false, range: 4, goal: null, rec: null, back: null, view: { lat: 29.2, lng: 47.9, zoom: 7.5 }, last: null, started: false }, read('s', {}));
-const keep = () => write('s', S);
+const keep = () => { write('s', S); if (N) { clearTimeout(keep.t); keep.t = setTimeout(tell, 300); } };
 let places = read('wp', []), areas = read('areas', []), tracks = [], track = null, shown = null;   // track: being recorded; shown: an old one on the map
 let pos = null, mag = null, smooth = null, decl = 0, declAt = null, gpsErr = '', noSensor = false, armed = true, cat = '', watch = null;
 
@@ -123,7 +124,9 @@ function onFix(g) {
   if (!declAt || Math.abs(declAt.lat - p.lat) + Math.abs(declAt.lng - p.lng) > .1) { declAt = S.last; decl = Geo.declination(p.lat, p.lng); marks(); }
   if (!old) { keep(); marks(); }
   log(p); steer(p); paint(); wake();
+  if (wantSave && p.acc <= 50) { const late = Date.now() - wantSave > 9e4; wantSave = 0; if (!late) ACT.savehere(); }
 }
+let wantSave = 0;
 function onGpsErr(e) { gpsErr = e.code === 1 ? 'GPS مرفوض' : 'ما فيه إشارة'; if (e.code === 1) { clearWatch(); } gps(); }
 const clearWatch = () => { if (watch != null) navigator.geolocation.clearWatch(watch); watch = null; };
 function gps() {
@@ -134,6 +137,7 @@ async function start(tap) {
   if (tap) beep(0);   // unlocks sound on the iPhone
   S.started = true; keep();
   if (watch == null && navigator.geolocation) watch = navigator.geolocation.watchPosition(onFix, onGpsErr, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
+  if (N) { N.sensors(); started(); setTimeout(() => { if (mag == null) { noSensor = true; needle(); } }, 4000); gps(); needle(); awake(); return; }
   const D = window.DeviceOrientationEvent; let allowed = true;
   if (D?.requestPermission) { try { allowed = await D.requestPermission() === 'granted'; } catch { allowed = false; } }
   denied = !allowed; if (!allowed) { needle(); if (tap) toast('البوصلة مرفوضة. سكّر التطبيق وافتحه مرة ثانية ووافق.'); gps(); return; }
@@ -170,24 +174,29 @@ function beep(n) {
 }
 let lock;
 async function awake() {   // the screen stays on while it matters: a sleeping phone stops the GPS
-  const want = !document.hidden && (S.goal || S.back || S.rec);
+  const want = !document.hidden && (S.goal || S.back || S.rec); if (N) return N.keepOn(!!want);
   if (!want) { lock?.release().catch(() => {}); lock = null; return; }
   if (!lock && navigator.wakeLock) try { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } catch { /* low battery */ }
 }
 
 /* ---------- my track ---------- */
 let unsaved = 0;
+function pull() {   // Android: the service writes the track, also with the screen off; take what is new
+  if (!track) return; const a = JSON.parse(N.points(track.id, track.n || 0)); if (!a.length) return;
+  for (const q of a) { const l = track.pts.at(-1); if (l) track.m = (track.m || 0) + Geo.inv({ lat: l[0], lng: l[1] }, { lat: q[0], lng: q[1] }).d; track.pts.push(q); }
+  track.n = (track.n || 0) + a.length; if ((unsaved += a.length) >= 5 || track.pts.length < 3) storeTrack();
+}
 function log(p) {
-  if (!track || p.acc > 50) return; const l = track.pts.at(-1), d = l ? Geo.inv({ lat: l[0], lng: l[1] }, p).d : Infinity;
+  if (N) return pull(); if (!track || p.acc > 50) return; const l = track.pts.at(-1), d = l ? Geo.inv({ lat: l[0], lng: l[1] }, p).d : Infinity;
   if (d < Math.max(5, Math.min(p.acc / 2, 15))) return;
   track.pts.push([+p.lat.toFixed(6), +p.lng.toFixed(6), p.t]); if (l) track.m = (track.m || 0) + d; if (++unsaved >= 5 || track.pts.length < 3) storeTrack();
 }
 const storeTrack = () => { unsaved = 0; return track ? BMap.Store.put('tracks', track).catch(() => toast('ما قدرنا نخزن المسار بذاكرة الجهاز.')) : null; };
 async function record() {
   if (!S.started) await start(true); const t = Date.now(); track = { id: uid(), t, name: `مسار ${day(t, { day: 'numeric', month: 'long' })} ${clock(t)}`, pts: [], m: 0 }; S.rec = track.id; shown = null; keep();
-  if (pos && Date.now() - pos.t < 15000) log(pos); persist(); paint(); awake(); toast('بدأ رسم الأثر. خل الشاشة شغالة عشان ما ينقطع.');
+  if (pos && Date.now() - pos.t < 15000) log(pos); persist(); paint(); awake(); toast('بدأ رسم الأثر. ' + (N ? 'يكمل حتى لو قفلت الشاشة.' : 'خل الشاشة شغالة عشان ما ينقطع.'));
 }
-async function endRecord() { const t = track; await storeTrack(); track = null; S.rec = null; keep(); if (t.pts.length > 1) { tracks.unshift(t); toast(`انحفظ المسار: ${distT(t.m)}`); } else BMap.Store.del('tracks', t.id); closeSheet(); paint(); awake(); }
+async function endRecord() { if (N) pull(); const t = track; await storeTrack(); N?.drop(t.id); track = null; S.rec = null; keep(); if (t.pts.length > 1) { tracks.unshift(t); toast(`انحفظ المسار: ${distT(t.m)}`); } else BMap.Store.del('tracks', t.id); closeSheet(); paint(); awake(); }
 const persist = () => navigator.storage?.persist?.().catch(() => {});
 
 /* ---------- painting ---------- */
@@ -275,7 +284,7 @@ const MODES = [['paste', 'لصق ذكي'], ['dd', 'عشري'], ['ddm', 'قارم
 const entry = () => `<div class="chips" style="margin-inline:-18px;padding-inline:18px">${MODES.map(([k, n]) => `<button type="button" class="chip" data-act="how" data-v="${k}" aria-pressed="${k === mode}">${n}</button>`).join('')}</div><div id="how">${how()}</div><div id="found" class="found" aria-live="polite"></div>`;
 function how() {
   const i = (n, ph, t = 'decimal') => `<input data-c="${n}" inputmode="${t}" placeholder="${ph}" aria-label="${n}" autocomplete="off">`, hemi = (k, a, b) => `<button type="button" class="chip" data-act="hemi" data-h="${k}" data-v="${a}" data-o="${b}">${a}</button>`;
-  if (mode === 'paste') return `<textarea id="paste" dir="auto" placeholder="الصق رسالة الواتساب أو رابط جوجل ماب أو الإحداثية بأي صيغة"></textarea>${navigator.clipboard?.readText ? '<button type="button" class="second wide" style="margin-top:8px" data-act="paste">الصق من الحافظة</button>' : ''}`;
+  if (mode === 'paste') return `<textarea id="paste" dir="auto" placeholder="الصق رسالة الواتساب أو رابط جوجل ماب أو الإحداثية بأي صيغة"></textarea>${navigator.clipboard?.readText || N ? '<button type="button" class="second wide" style="margin-top:8px" data-act="paste">الصق من الحافظة</button>' : ''}`;
   if (mode === 'utm') return `<div class="fields"><div>${i('zone', '38R', 'text')}</div><div><span>E</span>${i('e', '788896')}</div><div><span>N</span>${i('n', '3253000')}</div></div>`;
   const f = (k, d, m, s) => mode === 'dd' ? i(k + 'd', d) + '<span>°</span>' : i(k + 'd', d, 'numeric') + '<span>°</span>' + i(k + 'm', m) + "<span>'</span>" + (mode === 'dms' ? i(k + 's', s) + '<span>"</span>' : '');
   return mode === 'dd' ? `<div class="fields"><div>${hemi('a', 'N', 'S')}${f('a', '29.3759')}</div><div>${hemi('o', 'E', 'W')}${f('o', '47.9774')}</div></div>` : `<div class="fields"><div>${hemi('a', 'N', 'S')}${f('a', '29', mode === 'dms' ? '22' : '22.554', '33.2')}</div><div>${hemi('o', 'E', 'W')}${f('o', '47', mode === 'dms' ? '58' : '58.644', '38.6')}</div></div>`;
@@ -295,9 +304,9 @@ function found(fromInput) {
 const fields = () => ({ name: $('#name').value.trim() || nextName(), note: $('#note').value.trim(), cat: $('#pick [aria-pressed=true]')?.dataset.v || 'pin' });
 function share(p) {
   cur = p; const text = () => [p.name, Geo.format(p, S.fmt), S.fmt === 'link' ? '' : Geo.format(p, 'link')].filter(Boolean).join('\n');
-  sheet('مشاركة الموقع', FMT.map(([k, n]) => `<button class="fmt" data-act="fmt" data-v="${k}" aria-pressed="${S.fmt === k}"><div><small>${n}</small><b dir="ltr">${esc(Geo.format(p, k))}</b></div>${S.fmt === k ? `<span style="color:var(--go)">${svg('<path d="m4 12.5 5.5 5.5L20 7"/>')}</span>` : ''}</button>`).join('') + `<div class="two"><a class="primary" style="text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(text())}">واتساب</a><button class="second" data-act="copy">نسخ</button></div>${navigator.share ? '<button class="second wide" style="margin-top:10px" data-act="sys">تطبيق ثاني</button>' : ''}`); share.text = text;
+  sheet('مشاركة الموقع', FMT.map(([k, n]) => `<button class="fmt" data-act="fmt" data-v="${k}" aria-pressed="${S.fmt === k}"><div><small>${n}</small><b dir="ltr">${esc(Geo.format(p, k))}</b></div>${S.fmt === k ? `<span style="color:var(--go)">${svg('<path d="m4 12.5 5.5 5.5L20 7"/>')}</span>` : ''}</button>`).join('') + `<div class="two"><a class="primary" style="text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(text())}">واتساب</a><button class="second" data-act="copy">نسخ</button></div>${navigator.share || N ? '<button class="second wide" style="margin-top:10px" data-act="sys">تطبيق ثاني</button>' : ''}`); share.text = text;
 }
-async function copy(t) { try { await navigator.clipboard.writeText(t); toast('انتسخ'); } catch { toast('المتصفح رفض النسخ. اضغط مطوّل على الأرقام وانسخها.'); } }
+async function copy(t) { if (N) { N.copy(t); return toast('انتسخ'); } try { await navigator.clipboard.writeText(t); toast('انتسخ'); } catch { toast('المتصفح رفض النسخ. اضغط مطوّل على الأرقام وانسخها.'); } }
 function trackSheet(t) { cur = t; sheet(t.name, `<p>${distT(t.m)} · ${span(t.pts.at(-1)[2] - t.pts[0][2])}</p><button class="primary wide" data-act="back">ارجع على هالدرب</button><div class="two"><button class="second" data-act="showtrack">على الخريطة</button><button class="second danger" data-act="deltrack">حذف</button></div>`); }
 
 let job = null;
@@ -342,7 +351,7 @@ function sky() {
 const LOOK = { tac: ['عسكري', '#0e110b', '#e6ecd9', '#ff9a2e'], gold: ['أسود وذهبي', '#080706', '#e0b65c', '#f6ecd8'], sport: ['رياضي للشمس', '#ffffff', '#10130f', '#e03a00'] };
 const sw = (act, on, t, s) => `<button class="row" role="switch" aria-checked="${!!on}" data-act="${act}"><span class="t"><b>${t}</b><small style="-webkit-line-clamp:3">${s}</small></span><span class="sw"></span></button>`;
 function more() {
-  const ios = /iPhone|iPad/.test(navigator.userAgent), app = navigator.standalone || matchMedia('(display-mode:standalone)').matches;
+  const ios = /iPhone|iPad/.test(navigator.userAgent), app = N || navigator.standalone || matchMedia('(display-mode:standalone)').matches;
   $('#v-more').innerHTML = `<h1>الإعدادات</h1>${app ? '' : `<div class="found yes"><b>ثبّته على الشاشة الرئيسية</b><p><small>${ios ? 'من سفاري: زر المشاركة، بعدين "إضافة إلى الشاشة الرئيسية". بدونها الآيفون ممكن يمسح مواقعك إذا ما فتحته أسبوع.' : 'من قائمة المتصفح اختر "تثبيت التطبيق". يفتح بعدها مثل أي تطبيق وبدون نت.'}</small></p></div>`}
     <h2>شكل البوصلة</h2><div class="looks">${Object.entries(LOOK).map(([k, [n, b, i, g]]) => `<button data-act="theme" data-v="${k}" aria-pressed="${S.theme === k}"><svg viewBox="-50 -50 100 100"><circle r="46" fill="${b}" stroke="${i}" stroke-width="3"/>${around(12, a => tick(a, a % 90 ? 36 : 30, 41, a % 90 ? 2 : 5, i))}<path d="M0-26 10 8 0 2-10 8z" fill="${g}"/></svg>${n}</button>`).join('')}</div>
     <h2>التنبيه والاتجاه</h2><label class="f">نبّهني قبل الهدف بـ</label><div class="chips wrap">${[50, 100, 200, 500, 1000].map(r => `<button class="chip" data-act="radius" data-v="${r}" aria-pressed="${S.radius === r}">${r < 1000 ? r + ' متر' : '1 كم'}</button>`).join('')}</div>
@@ -350,11 +359,12 @@ function more() {
     ${sw('ride', S.ride, 'اتبع الـ GPS وأنا أمشي', 'فوق 18 كم/س الاتجاه يجي من حركتك، لأن حديد السيارة والطراد يخرب البوصلة.')}
     ${sw('mag', S.mag, 'شمال مغناطيسي', `للي يمشي على بوصلة عادية. ${declAt ? `الفرق بمكانك ${Math.abs(decl).toFixed(1)}° ${decl >= 0 ? 'شرق' : 'غرب'}.` : 'الافتراضي الشمال الحقيقي، مثل الخريطة.'}`)}
     <h2>نسخة احتياطية</h2><small>مواقعك محفوظة بجهازك بس. صدّرها لملف واحفظه بالملفات أو دزه لنفسك.</small><div class="two"><button class="primary" data-act="export">تصدير</button><button class="second" data-act="import">استرجاع</button></div>
-    <p style="margin-top:28px"><small>للملاحة المساعدة، مو بديل عن الخرائط البحرية الرسمية. خل معك وسيلة ثانية دايماً.<br>نسخة 2</small></p>`;
+    <p style="margin-top:28px"><small>للملاحة المساعدة، مو بديل عن الخرائط البحرية الرسمية. خل معك وسيلة ثانية دايماً.<br>نسخة 3${N ? '، تطبيق أندرويد' : ''}</small></p>`;
 }
 async function exportAll() {
   if (track) await storeTrack(); const d = new Date(), n = `bosla-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.json`;
   const text = JSON.stringify({ app: 'bosla', v: 1, t: +d, places, tracks }), f = new File([text], n, { type: 'application/json' });
+  if (N) return N.save(n, text);
   if (/iPhone|iPad|Android/.test(navigator.userAgent) && navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = n; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); toast(`تصدّر ${places.length} موقع`);
 }
@@ -367,6 +377,28 @@ async function importAll(file) {
   places = [...places, ...w]; savePlaces(); for (const x of t) await BMap.Store.put('tracks', x).catch(() => {}); tracks = [...tracks, ...t].sort((a, b) => b.t - a.t);
   toast(w.length || t.length ? `رجع ${w.length} موقع و${t.length} مسار` : 'كل اللي بالملف موجود عندك.');
 }
+
+/* ---------- the Android app: what its service and widget need, and what they send back ---------- */
+let table = [], tableFor = '';
+function tell() {
+  const p = here(), c = getComputedStyle(document.documentElement), col = k => c.getPropertyValue('--' + k).trim(), m0 = midnight(Date.now());
+  if (p && tableFor !== m0 + p.lat.toFixed(1) + p.lng.toFixed(1)) {   // a month of sunsets and tides, so the widget needs no sums
+    tableFor = m0 + p.lat.toFixed(1) + p.lng.toFixed(1);
+    table = Array.from({ length: 30 }, (_, i) => { const d = midnight(m0 + i * 864e5 + 432e5), s = Geo.skyDay(d, p.lat, p.lng).sun; return { d, rise: s.rise || 0, set: s.set || 0, spring: Geo.moonInfo(d + 432e5).spring }; });
+  }
+  const end = S.back && S.back.pts.at(-1), g = S.back ? { name: S.back.name, lat: end[0], lng: end[1], back: true } : S.goal && goal()?.at;
+  N.sync(JSON.stringify({ goal: g ? { name: S.back ? g.name : goal().name, lat: g.lat, lng: g.lng, back: !!S.back } : null, rec: S.rec, radius: S.radius, sea: S.sea, sound: S.sound, turn: S.mag ? decl : 0, days: table, last: S.last, col: { bg: col('bg'), ink: col('ink'), dim: col('dim'), go: col('go'), goink: col('goink') }, light: S.theme === 'sport' && !S.night }));
+}
+window.boslaTurn = (a, free, poor) => { mag = a; badMag = false; if (free != null) { gyro = free; gyroAt = performance.now(); magnet(a); } badMag = badMag || poor; if (!$('#start').hidden) started(); wake(); };
+window.boslaBack = () => { if (job) return true; if (dlg.open) { closeSheet(); return true; } if (S.tab !== 'compass') { tab('compass'); return true; } return false; };
+window.boslaDo = async () => {   // the widget's and the icon's buttons, and "stop" in the notification
+  if (!ready) return;
+  if (N.stopped()) { S.goal = S.back = null; if (track) await endRecord(); keep(); paint(); awake(); }
+  if (track) pull();
+  const a = N.action(); if (!a) return; closeSheet();
+  if (a === 'save') { tab('compass'); ACT.savehere(); } else if (a === 'radar') { S.kind = 'radar'; tab('map'); } else if (a === 'places') tab('places'); else tab('compass');
+};
+let ready = false;
 
 /* ---------- toast, tabs, looks ---------- */
 let tt; function toast(s, undo, ms = 4000) { const el = $('#toast'), host = dlg.open ? dlg : document.body; if (el.parentNode !== host) host.append(el); el.innerHTML = `<span>${esc(s)}</span>${undo ? '<button>تراجع</button>' : ''}`; if (undo) el.lastChild.onclick = () => { undo(); el.classList.remove('on'); }; el.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => el.classList.remove('on'), undo ? 7000 : ms); }
@@ -385,7 +417,7 @@ const ACT = {
   start: () => start(true), night() { S.night = !S.night; again(); }, mode(b) { const sea = b.dataset.v === 'sea'; if (S.sea !== sea) { S.sea = sea; again(); } }, tab: b => tab(b.dataset.v), close: closeSheet,
   here() { if (!S.started || gpsErr) return start(true); const p = here(); p ? share({ lat: p.lat, lng: p.lng, name: 'موقعي' }) : toast('للحين ندوّر إشارة الـ GPS. اطلع بمكان مفتوح.'); },
   savehere() {
-    if (!S.started || watch == null) start(true); if (!pos || Date.now() - pos.t > 30000) return toast('ننتظر إشارة الـ GPS. جرّب بعد ثواني.');
+    if (!S.started || watch == null) start(true); if (!pos || Date.now() - pos.t > 30000) { wantSave = Date.now(); return toast('ننتظر إشارة الـ GPS، وينحفظ موقعك أول ما توصل.', null, 8000); }
     const w = add({ lat: pos.lat, lng: pos.lng, name: nextName(), cat: S.sea ? 'hook' : 'pin' }); navigator.vibrate?.(60); edit(w, 'انحفظ موقعك'); if (pos.acc > 30) toast(`انحفظ، بس الدقة ${Math.round(pos.acc)} متر.`);
   },
   rec() { if (!track) return record(); cur = track; sheet('دربي', `<p>مشيت ${distT(track.m || 0)}، والتسجيل شغال.</p><button class="primary wide" data-act="back">ارجع على نفس دربي</button><div class="two"><button class="second" data-act="endrec">وقّف واحفظ</button><button class="second" data-act="seerec">على الخريطة</button></div>`); },
@@ -395,11 +427,11 @@ const ACT = {
   savepoint() { const w = add({ lat: cur.lat, lng: cur.lng, name: nextName(), cat: S.sea ? 'hook' : 'pin' }); edit(w, 'انحفظت النقطة'); },
   pick(b) { $$('#pick .chip').forEach(x => x.setAttribute('aria-pressed', x === b)); }, how(b) { mode = b.dataset.v; $$('[data-act=how]').forEach(x => x.setAttribute('aria-pressed', x === b)); $('#how').innerHTML = how(); found(true); $('#how input, #how textarea').focus(); },
   hemi(b) { [b.dataset.v, b.dataset.o] = [b.dataset.o, b.dataset.v]; b.textContent = b.dataset.v; found(true); },
-  async paste() { try { $('#paste').value = await navigator.clipboard.readText(); found(true); } catch { $('#paste').focus(); toast('اضغط مطوّل داخل المربع واختر لصق.'); } },
+  async paste() { try { $('#paste').value = N ? N.paste() : await navigator.clipboard.readText(); found(true); } catch { $('#paste').focus(); toast('اضغط مطوّل داخل المربع واختر لصق.'); } },
   swap() { if (Math.abs(draft.lng) > 90) return toast('ما تنقلب: خط العرض ما يتعدى 90.'); draft = { lat: draft.lng, lng: draft.lat }; found(); },
   saveadd() { const w = add({ ...draft, ...fields() }); closeSheet(); toast(`انحفظ ${w.name}`); }, goadd() { goTo(add({ ...draft, ...fields() })); },
   saveedit() { Object.assign(cur, fields(), draft); if (S.goal?.id === cur.id) Object.assign(S.goal, { name: cur.name, ...draft }); keep(); closeSheet(); savePlaces(); },
-  fmt(b) { S.fmt = b.dataset.v; keep(); const y = dlg.scrollTop; share(cur); dlg.scrollTop = y; paint(); }, copy: () => copy(share.text()), sys: () => navigator.share({ text: share.text() }).catch(() => {}),
+  fmt(b) { S.fmt = b.dataset.v; keep(); const y = dlg.scrollTop; share(cur); dlg.scrollTop = y; paint(); }, copy: () => copy(share.text()), sys: () => N ? N.share(share.text()) : navigator.share({ text: share.text() }).catch(() => {}),
   mapkind(b) { S.kind = b.dataset.v; keep(); openMap(); }, sat() { S.sat = !S.sat; keep(); restyle(); paint(); }, north() { S.up = !S.up; keep(); if (S.up) { follow = true; if (smooth == null) toast('شغّل البوصلة عشان تدور الخريطة معك.'); } else BMap.map?.easeTo({ bearing: 0 }); paint(); mapTurn(); },
   center() { const p = here(); if (!p) return start(true); follow = true; BMap.map?.easeTo({ center: [p.lng, p.lat], zoom: Math.max(13, BMap.map.getZoom()) }); },
   zin() { if (S.kind === 'radar') { S.range = Math.max(0, S.range - 1); keep(); drawRadar(); } else BMap.map?.zoomIn(); }, zout() { if (S.kind === 'radar') { S.range = Math.min(BMap.ranges(S.sea).length - 1, S.range + 1); keep(); drawRadar(); } else BMap.map?.zoomOut(); },
@@ -414,14 +446,14 @@ document.addEventListener('input', e => { if (e.target.id === 'find') list(); el
 dlg.addEventListener('cancel', e => { if (job) e.preventDefault(); });
 $('#file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) importAll(f); });
 addEventListener('resize', () => S.tab === 'map' && paint()); addEventListener('online', paint); addEventListener('offline', paint); addEventListener('pagehide', () => { keep(); storeTrack(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { keep(); storeTrack(); } else { wake(); paint(); awake(); if (S.tab === 'sky') sky(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { keep(); if (N) tell(); storeTrack(); } else { if (N) boslaDo(); wake(); paint(); awake(); if (S.tab === 'sky') sky(); } });
 setInterval(() => { if (document.hidden) return; gps(); if (S.tab === 'compass') needle(); else arrows(); }, 400);
 setInterval(() => { if (document.hidden) return; marks(); if (S.tab === 'sky') sky(); }, 6e4);
 
 (async () => {
   look(); tab(S.tab); if (S.started) { start(false); }
   try { tracks = (await BMap.Store.all('tracks')).sort((a, b) => b.t - a.t); track = tracks.find(t => t.id === S.rec) || null; if (!track) S.rec = null; tracks = tracks.filter(t => t !== track && t.pts.length > 1); } catch { S.rec = null; }
-  paint(); awake();
+  ready = true; paint(); awake(); if (N) { tell(); boslaDo(); return; }
   const sw = navigator.serviceWorker; if (sw?.controller) sw.addEventListener('controllerchange', () => { if (!dlg.open && performance.now() < 20000) location.reload(); }, { once: true });   // a new version: take it at once
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

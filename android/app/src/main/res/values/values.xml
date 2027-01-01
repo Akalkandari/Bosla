@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">بوصلة</string>
+    <string name="widget">الهدف والغروب</string>
+    <string name="save">احفظ موقعي الآن</string>
+    <string name="save_short">احفظ موقعي</string>
+    <string name="radar">الرادار</string>
+    <string name="places">مواقعي</string>
+    <color name="ground">#0E110B</color>
+    <style name="App" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ground</item>
+        <item name="android:statusBarColor">@color/ground</item>
+        <item name="android:navigationBarColor">@color/ground</item>
+    </style>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="save" android:icon="@drawable/s_save" android:shortcutShortLabel="@string/save_short" android:shortcutLongLabel="@string/save">
+        <intent android:action="app.bosla.save" android:targetPackage="app.bosla" android:targetClass="app.bosla.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="radar" android:icon="@drawable/s_radar" android:shortcutShortLabel="@string/radar" android:shortcutLongLabel="@string/radar">
+        <intent android:action="app.bosla.radar" android:targetPackage="app.bosla" android:targetClass="app.bosla.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="places" android:icon="@drawable/s_places" android:shortcutShortLabel="@string/places" android:shortcutLongLabel="@string/places">
+        <intent android:action="app.bosla.places" android:targetPackage="app.bosla" android:targetClass="app.bosla.MainActivity" />
+    </shortcut>
+</shortcuts>

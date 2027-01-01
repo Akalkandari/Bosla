@@ -15,6 +15,18 @@ class Store(private val c: Context) {
     var pos: JSONObject?
         get() = json("pos")
         set(v) = p.edit().putString("pos", v.toString()).apply()
+    /** What the page says, except that a trip which went on in the dark keeps its later stop. */
+    fun take(s: JSONObject) {
+        val r = s.optJSONObject("route"); val old = state.optJSONObject("route")
+        if (r != null && old != null && r.optLong("t") == old.optLong("t") && old.optInt("i") > r.optInt("i")) { r.put("i", old.optInt("i")); s.put("goal", stop(r)) }
+        state = s
+    }
+    private fun stop(r: JSONObject) = r.getJSONArray("stops").getJSONObject(r.getInt("i"))
+    /** On to the next stop of the trip. Its name, or null when this was the last. */
+    fun next(): String? {
+        val s = state; val r = s.optJSONObject("route") ?: return null; if (r.optInt("i") + 1 >= r.getJSONArray("stops").length()) return null
+        r.put("i", r.optInt("i") + 1); s.put("goal", stop(r)); state = s; return stop(r).optString("name")
+    }
     var stopped: Boolean
         get() = p.getBoolean("stopped", false)
         set(v) = p.edit().putBoolean("stopped", v).apply()

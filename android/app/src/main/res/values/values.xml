@@ -4,6 +4,8 @@
     <string name="widget">الهدف والغروب</string>
     <string name="save">احفظ موقعي الآن</string>
     <string name="save_short">احفظ موقعي</string>
+    <string name="w_sky">الغروب والقمر</string>
+    <string name="sos">طوارئ</string>
     <string name="radar">الرادار</string>
     <string name="places">مواقعي</string>
     <color name="ground">#0E110B</color>

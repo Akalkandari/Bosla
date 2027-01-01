@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent" android:layoutDirection="rtl" android:theme="@android:style/Theme.DeviceDefault" android:contentDescription="@string/save">
+    <ImageView android:id="@+id/saveBg" android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/button" android:scaleType="fitCenter" android:tint="#FF9A2E" android:importantForAccessibility="no" />
+    <ImageView android:id="@+id/saveIcon" android:layout_width="28dp" android:layout_height="28dp" android:layout_gravity="center" android:src="@drawable/pin_plus" android:tint="#1C0F00" android:importantForAccessibility="no" />
+</FrameLayout>

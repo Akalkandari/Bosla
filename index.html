@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://tiles.openfreemap.org https://tiles.maps.eox.at https://tiles.openseamap.org; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.open-meteo.com https://marine-api.open-meteo.com https://raw.githubusercontent.com https://tiles.openfreemap.org https://tiles.maps.eox.at https://tiles.openseamap.org; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#0e110b">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -24,6 +24,7 @@
     <button data-act="mode" data-v="land">البر</button><button data-act="mode" data-v="sea">البحر</button>
   </div>
   <button class="gps" id="gps" data-act="here"><i></i><span>GPS</span></button>
+  <button class="round danger" data-act="sos" aria-label="طوارئ"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.6"/><path d="m5.7 5.7 3.7 3.7M14.6 14.6l3.7 3.7M18.3 5.7l-3.7 3.7M9.4 14.6l-3.7 3.7"/></svg></button>
   <button class="round" id="night" data-act="night" aria-label="الوضع الليلي الأحمر" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
 </header>
 
@@ -51,6 +52,7 @@
     <div class="mapside">
       <button class="round onmap" data-act="sat" aria-label="صور القمر الصناعي"><svg viewBox="0 0 24 24"><path d="M12 3 3 8l9 5 9-5z"/><path d="m3 12.5 9 5 9-5M3 17l9 5 9-5" opacity=".6"/></svg></button>
       <button class="round" data-act="north" aria-label="الشمال فوق أو اتجاهي فوق"><svg viewBox="0 0 24 24"><path d="M12 3 7 20l5-3.5L17 20z"/></svg></button>
+      <button class="round onmap" data-act="measure" aria-label="قياس مسافة أو مساحة"><svg viewBox="0 0 24 24"><path d="M3 16 16 3l5 5L8 21zM7 12l2 2M10 9l3 3M13 6l2 2"/></svg></button>
       <button class="round" data-act="center" aria-label="موقعي"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
       <button class="round" data-act="zin" aria-label="قرّب"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
       <button class="round" data-act="zout" aria-label="بعّد"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
@@ -79,9 +81,11 @@
 
 <dialog id="sheet"><div id="sheetIn"></div></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
-<input id="file" type="file" accept=".json,application/json" hidden>
+<input id="file" type="file" accept=".json,.gpx,.kml,.kmz,application/json" hidden>
+<input id="shot" type="file" accept="image/*" hidden>
 <noscript>التطبيق يحتاج JavaScript.</noscript>
 <script src="geo.js"></script>
+<script src="trip.js"></script>
 <script src="map.js"></script>
 <script src="app.js"></script>
 </body>

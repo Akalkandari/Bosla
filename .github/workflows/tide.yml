@@ -1,0 +1,21 @@
+name: Tide table
+on:
+  schedule: [{ cron: '17 1,7,13,21 * * *' }]   # 21:17 UTC is just after midnight in Kuwait
+  workflow_dispatch:
+  push: { branches: [main], paths: ['tools/tide.py', '.github/workflows/tide.yml'] }
+permissions: { contents: write, actions: write }
+concurrency: { group: tide }
+jobs:
+  tide:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - run: mkdir -p /tmp/o && for i in 1 2 3; do python3 tools/tide.py /tmp/o/tide.json && break || sleep 60; done; test -s /tmp/o/tide.json
+      - name: Put it on the branch "data", which only ever holds the newest table
+        run: |
+          cd /tmp/o && git init -q -b data && git add tide.json && git -c user.name=tide -c user.email=tide@users.noreply.github.com commit -qm "Tide table"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" data
+      - name: Keep the schedule alive (GitHub stops it after 60 quiet days)
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/tide.yml/enable"
+        env: { GH_TOKEN: '${{ github.token }}' }

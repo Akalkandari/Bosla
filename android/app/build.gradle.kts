@@ -2,14 +2,14 @@ plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 
 // The screens are the web app itself: copied from the repository's root into the APK at every build.
 val web = tasks.register<Sync>("web") {
-    from(rootDir.parentFile) { include("index.html", "app.css", "app.js", "geo.js", "map.js", "manifest.webmanifest", "*.png", "lib/**") }
+    from(rootDir.parentFile) { include("index.html", "app.css", "app.js", "geo.js", "trip.js", "map.js", "manifest.webmanifest", "*.png", "lib/**") }
     into(layout.buildDirectory.dir("web/www"))
 }
 
 android {
     namespace = "app.bosla"
     compileSdk = 35
-    defaultConfig { applicationId = "app.bosla"; minSdk = 26; targetSdk = 35; versionCode = 3; versionName = "3" }
+    defaultConfig { applicationId = "app.bosla"; minSdk = 26; targetSdk = 35; versionCode = 4; versionName = "4" }
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("web"))
     signingConfigs {
         create("own") {   // made for each build by tools/signing_key.py from the SIGN_PASSWORD secret; never stored

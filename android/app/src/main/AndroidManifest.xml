@@ -8,8 +8,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.compass" android:required="false" />
+
+    <queries><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent></queries>
 
     <!-- no backup to the cloud: the saved places stay on this phone, and leave it only by the person's own export -->
     <application android:label="@string/app_name" android:icon="@mipmap/icon" android:allowBackup="false" android:supportsRtl="true"
@@ -26,6 +29,14 @@
         <receiver android:name=".BoslaWidget" android:exported="false" android:label="@string/widget">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget" />
+        </receiver>
+        <receiver android:name=".SaveWidget" android:exported="false" android:label="@string/save">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_save" />
+        </receiver>
+        <receiver android:name=".SkyWidget" android:exported="false" android:label="@string/w_sky">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_sky" />
         </receiver>
     </application>
 </manifest>

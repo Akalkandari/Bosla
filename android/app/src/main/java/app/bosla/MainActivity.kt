@@ -9,6 +9,8 @@ import android.graphics.Color
 import android.hardware.*
 import android.net.Uri
 import android.os.*
+import android.provider.MediaStore
+import android.speech.tts.TextToSpeech
 import android.view.*
 import android.webkit.*
 import android.widget.FrameLayout
@@ -21,7 +23,8 @@ class MainActivity : Activity(), SensorEventListener {
     private lateinit var web: WebView; private lateinit var box: FrameLayout
     private val store by lazy { Store(this) }
     @Volatile private var action: String? = null
-    private var geo: Pair<String, GeolocationPermissions.Callback>? = null; private var pick: ValueCallback<Array<Uri>>? = null; private var saving: String? = null
+    private var geo: Pair<String, GeolocationPermissions.Callback>? = null; private var pick: ValueCallback<Array<Uri>>? = null; private var saving: String? = null; private var shotAt: Uri? = null
+    private var voice: TextToSpeech? = null; private var voiceOk = false; private var words: String? = null
     private var wantSensors = false; private val m = FloatArray(9); private var free: Double? = null; private var poor = false; private var sent = -999.0; private var sentAt = 0L
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -45,7 +48,7 @@ class MainActivity : Activity(), SensorEventListener {
             }
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                 if (r.url.host == HOST) return false
-                if (r.url.scheme == "https") runCatching { startActivity(Intent(Intent.ACTION_VIEW, r.url)) }   // WhatsApp and the map credits open outside
+                if (r.url.scheme in setOf("https", "sms", "tel")) runCatching { startActivity(Intent(if (r.url.scheme == "https") Intent.ACTION_VIEW else if (r.url.scheme == "tel") Intent.ACTION_DIAL else Intent.ACTION_SENDTO, r.url)) }   // WhatsApp, a message, a call and the map credits open outside
                 return true
             }
             override fun onRenderProcessGone(v: WebView, d: RenderProcessGoneDetail): Boolean { recreate(); return true }
@@ -56,21 +59,27 @@ class MainActivity : Activity(), SensorEventListener {
                 geo = origin to cb; requestPermissions(arrayOf(ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION), 1)
             }
             override fun onShowFileChooser(v: WebView, cb: ValueCallback<Array<Uri>>, p: FileChooserParams): Boolean {
-                pick?.onReceiveValue(null); pick = cb
+                pick?.onReceiveValue(null); pick = cb; val photo = p.acceptTypes.any { it.startsWith("image/") }
+                if (photo) {   // the gallery, and the camera beside it
+                    val ask = Intent.createChooser(Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), null)
+                    if (Build.VERSION.SDK_INT >= 29) shotAt = runCatching { contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply { put(MediaStore.Images.Media.DISPLAY_NAME, "bosla-${System.currentTimeMillis()}.jpg"); put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg") }) }.getOrNull()
+                    shotAt?.let { u -> ask.putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, u).addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION))) }
+                    return try { startActivityForResult(ask, 5); true } catch (e: ActivityNotFoundException) { pick = null; false }
+                }
                 return try { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 2); true } catch (e: ActivityNotFoundException) { pick = null; false }
             }
         }
         web.loadUrl("https://$HOST/")
     }
 
-    private fun take(i: Intent?) { action = i?.action?.removePrefix("app.bosla.")?.takeIf { it in setOf("save", "radar", "places", "goal") } ?: action }
+    private fun take(i: Intent?) { action = i?.action?.removePrefix("app.bosla.")?.takeIf { it in setOf("save", "radar", "places", "goal", "sos", "sky") } ?: action }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i); take(i); js("window.boslaDo&&boslaDo()") }
     fun js(s: String) = runOnUiThread { if (!isDestroyed) web.evaluateJavascript(s, null) }
 
     override fun onResume() { super.onResume(); visible = true; web.onResume(); listen() }
     override fun onPause() { visible = false; (getSystemService(SENSOR_SERVICE) as SensorManager).unregisterListener(this); super.onPause() }
     override fun onStop() { web.onPause(); super.onStop() }   // after the page has heard it is hidden
-    override fun onDestroy() { if (me === this) me = null; box.removeAllViews(); web.destroy(); super.onDestroy() }
+    override fun onDestroy() { if (me === this) me = null; voice?.shutdown(); box.removeAllViews(); web.destroy(); super.onDestroy() }
     @Deprecated("the simple way, still right for one screen") override fun onBackPressed() { web.evaluateJavascript("!!(window.boslaBack&&boslaBack())") { if (it != "true") moveTaskToBack(true) } }
 
     override fun onRequestPermissionsResult(code: Int, p: Array<out String>, r: IntArray) {
@@ -79,6 +88,11 @@ class MainActivity : Activity(), SensorEventListener {
     @Deprecated("needs no library") override fun onActivityResult(code: Int, res: Int, d: Intent?) {
         val u = d?.data?.takeIf { res == RESULT_OK }
         if (code == 2) { pick?.onReceiveValue(u?.let { arrayOf(it) }); pick = null }
+        if (code == 5) {   // a picture chosen, or one just taken; an empty one that the camera never filled goes away
+            val s = shotAt; shotAt = null; val full = s != null && res == RESULT_OK && u == null && runCatching { contentResolver.openInputStream(s)!!.use { it.read() >= 0 } }.getOrDefault(false)
+            if (s != null && !full) runCatching { contentResolver.delete(s, null, null) }
+            pick?.onReceiveValue((u ?: s.takeIf { full })?.let { arrayOf(it) }); pick = null
+        }
         if (code == 3) { val t = saving; saving = null; if (u != null && t != null) { val ok = runCatching { contentResolver.openOutputStream(u, "wt")!!.use { it.write(t.toByteArray()) } }.isSuccess; js("window.boslaSaved&&boslaSaved($ok)") } }
     }
 
@@ -100,21 +114,28 @@ class MainActivity : Activity(), SensorEventListener {
 
     /** Starts, updates or ends the service to match what the screens last said. */
     private fun trip() {
-        val s = store.state; val busy = !s.isNull("goal") || !s.isNull("rec")
+        val s = store.state; val busy = TripService.busy(s)
         if (!busy) { stopService(Intent(this, TripService::class.java)); return }
         if (!visible || checkSelfPermission(ACCESS_FINE_LOCATION) != PERMISSION_GRANTED) return
         if (Build.VERSION.SDK_INT >= 33 && !asked && checkSelfPermission(POST_NOTIFICATIONS) != PERMISSION_GRANTED) { asked = true; requestPermissions(arrayOf(POST_NOTIFICATIONS), 4) }
         runCatching { startForegroundService(Intent(this, TripService::class.java)) }
     }
+    private fun speak(t: String) {
+        val v = voice; if (v != null) { if (voiceOk) v.speak(t, TextToSpeech.QUEUE_FLUSH, null, "b") else words = t; return }
+        words = t; voice = TextToSpeech(this) { st -> runOnUiThread {
+            val lang = listOf(Locale("ar", "KW"), Locale("ar", "SA"), Locale("ar")).firstOrNull { st == TextToSpeech.SUCCESS && (voice?.isLanguageAvailable(it) ?: -2) >= 0 }
+            if (lang == null) js("window.boslaMute&&boslaMute()") else { voice?.language = lang; voiceOk = true; words?.let { voice?.speak(it, TextToSpeech.QUEUE_FLUSH, null, "b") } }
+        } }
+    }
     private var asked = false; private var key = ""
 
     inner class Native {
         @JavascriptInterface fun sync(text: String) {
-            val s = JSONObject(text); store.state = s
+            val s = JSONObject(text); store.take(s)
             s.optJSONObject("at")?.let { p -> if (p.optLong("t") > (store.pos?.optLong("t") ?: 0L)) store.pos = p }   // the service may know a newer place
             runOnUiThread {
                 val bg = runCatching { Color.parseColor(Core.hex(s.getJSONObject("col").getString("bg"))) }.getOrDefault(Color.BLACK); box.setBackgroundColor(bg); paintBars(bg, s.optBoolean("light"))
-                val k = "${s.opt("goal")}|${s.opt("rec")}|${s.opt("radius")}"; if (k != key) { key = k; trip() }
+                val k = listOf("goal", "rec", "radius", "anchor", "home").joinToString("|") { s.opt(it).toString() }; if (k != key) { key = k; trip() }
                 BoslaWidget.refresh(this@MainActivity)
             }
         }
@@ -127,7 +148,11 @@ class MainActivity : Activity(), SensorEventListener {
         @JavascriptInterface fun copy(t: String) = clip().setPrimaryClip(ClipData.newPlainText("bosla", t))
         @JavascriptInterface fun paste(): String = clip().primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this@MainActivity)?.toString().orEmpty()
         @JavascriptInterface fun share(t: String) = startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t), null))
-        @JavascriptInterface fun save(name: String, text: String) = runOnUiThread { saving = text; runCatching { startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, name), 3) } }
+        @JavascriptInterface fun save(name: String, text: String) = runOnUiThread { saving = text; runCatching { startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(if (name.endsWith(".json")) "application/json" else "application/octet-stream").putExtra(Intent.EXTRA_TITLE, name), 3) } }
+        @JavascriptInterface fun hush() = runOnUiThread { TripService.live?.hush() }
+        @JavascriptInterface fun ringing() = TripService.ringing
+        @JavascriptInterface fun routeAt() = store.state.optJSONObject("route")?.optInt("i") ?: -1
+        @JavascriptInterface fun say(t: String) = runOnUiThread { speak(t) }
         private fun clip() = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
     }
     @Suppress("DEPRECATION") private fun paintBars(bg: Int, light: Boolean) {

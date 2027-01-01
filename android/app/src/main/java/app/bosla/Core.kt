@@ -52,6 +52,26 @@ object Core {
         }
     }
 
+    /** When to set off to be there in daylight: a fifth more than the straight line. The same as trip.js. */
+    fun leaveBy(sunset: Long, metres: Double, speed: Double, spare: Long) = sunset - (metres * 1.2 / speed * 1000).toLong() - spare
+
+    /** Three good fixes in a row outside the circle; quiet for five minutes after the person has answered. The same as trip.js. */
+    class Anchor {
+        private var n = 0; private var quiet = 0L
+        fun hit(d: Double, r: Double, acc: Double, now: Long): Boolean { if (acc >= max(30.0, r)) return false; n = if (d > r) n + 1 else 0; return n >= 3 && now >= quiet }
+        fun hush(now: Long) { quiet = now + 300000; n = 0 }
+    }
+
+    /** The day's entry from the month that tell() sent. */
+    fun day(state: JSONObject, at: Long): JSONObject? { val a = state.optJSONArray("days") ?: return null; return (0 until a.length()).map(a::getJSONObject).lastOrNull { it.getLong("d") <= at && at < it.getLong("d") + 90000000L } }
+
+    data class Home(val name: String, val by: Long, val set: Long, val d: Double)
+    fun home(state: JSONObject, pos: JSONObject?, now: Long): Home? {   // for the day it was set, until three hours after sunset
+        val h = state.optJSONObject("home") ?: return null; val set = day(state, h.optLong("day"))?.optLong("set") ?: 0L; if (set == 0L || now > set + 10800000L) return null
+        val d = pos?.let { between(it.getDouble("lat"), it.getDouble("lng"), h.getDouble("lat"), h.getDouble("lng")).first } ?: 0.0
+        return Home(h.optString("name"), leaveBy(set, d, h.optDouble("v", 10.0), h.optLong("spare") * 60000), set, d)
+    }
+
     /** "#fff" too: CSS allows it, Android's own parser does not. */
     fun hex(s: String) = if (s.length == 4 && s[0] == '#') "#" + s.drop(1).map { "$it$it" }.joinToString("") else s
 

@@ -9,4 +9,7 @@
     <shortcut android:shortcutId="places" android:icon="@drawable/s_places" android:shortcutShortLabel="@string/places" android:shortcutLongLabel="@string/places">
         <intent android:action="app.bosla.places" android:targetPackage="app.bosla" android:targetClass="app.bosla.MainActivity" />
     </shortcut>
+    <shortcut android:shortcutId="sos" android:icon="@drawable/s_sos" android:shortcutShortLabel="@string/sos" android:shortcutLongLabel="@string/sos">
+        <intent android:action="app.bosla.sos" android:targetPackage="app.bosla" android:targetClass="app.bosla.MainActivity" />
+    </shortcut>
 </shortcuts>

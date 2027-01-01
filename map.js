@@ -8,9 +8,9 @@ const MAXZ = 14, MAXTILES = 6000;
 /* ---------- storage: one small database, for tiles and tracks ---------- */
 let dbp;
 const db = () => dbp ||= new Promise((ok, no) => {
-  const r = indexedDB.open('bosla', 1);
-  r.onupgradeneeded = () => { r.result.createObjectStore('tiles'); r.result.createObjectStore('tracks', { keyPath: 'id' }); };
-  r.onsuccess = () => { r.result.onclose = () => { dbp = null; }; ok(r.result); }; r.onerror = () => { dbp = null; no(r.error); };
+  const r = indexedDB.open('bosla', 2);
+  r.onupgradeneeded = () => { const has = r.result.objectStoreNames; if (!has.contains('tiles')) r.result.createObjectStore('tiles'); if (!has.contains('tracks')) r.result.createObjectStore('tracks', { keyPath: 'id' }); if (!has.contains('photos')) r.result.createObjectStore('photos'); };
+  r.onsuccess = () => { r.result.onclose = () => { dbp = null; }; r.result.onversionchange = () => { r.result.close(); dbp = null; }; ok(r.result); }; r.onerror = () => { dbp = null; no(r.error); };
 });
 const run = (store, mode, f) => db().then(d => new Promise((ok, no) => { const t = d.transaction(store, mode), q = f(t.objectStore(store)); t.oncomplete = () => ok(q?.result); t.onerror = t.onabort = () => no(t.error || q?.error); }));
 const Store = {
@@ -91,7 +91,7 @@ function style(o) {
       v: { type: 'vector', tiles: ['bosla://v/{z}/{x}/{y}'], maxzoom: 14, attribution: '<a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' },
       ...(sat && { s: { type: 'raster', tiles: ['bosla://s/{z}/{x}/{y}'], tileSize: 256, maxzoom: 14, attribution: '<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX (Copernicus 2016)' } }),
       ...(o.sea && { m: { type: 'raster', tiles: ['bosla://m/{z}/{x}/{y}'], tileSize: 256, minzoom: 9, maxzoom: 13, attribution: '© OpenSeaMap' } }),
-      me: { type: 'geojson', data: EMPTY }, go: { type: 'geojson', data: EMPTY }, trail: { type: 'geojson', data: EMPTY }, areas: { type: 'geojson', data: EMPTY }
+      me: { type: 'geojson', data: EMPTY }, go: { type: 'geojson', data: EMPTY }, trail: { type: 'geojson', data: EMPTY }, areas: { type: 'geojson', data: EMPTY }, rings: { type: 'geojson', data: EMPTY }, meas: { type: 'geojson', data: EMPTY }
     },
     layers: [
       { id: 'bg', type: 'background', paint: { 'background-color': p.land } },
@@ -114,6 +114,9 @@ function style(o) {
       { id: 'trail', type: 'line', source: 'trail', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': p.text, 'line-width': 3.5 } },
       { id: 'go0', type: 'line', source: 'go', paint: { 'line-color': p.halo, 'line-width': 7 } },
       { id: 'go', type: 'line', source: 'go', layout: { 'line-cap': 'round' }, paint: { 'line-color': o.go, 'line-width': 4 } },
+      { id: 'rings', type: 'line', source: 'rings', paint: { 'line-color': o.go, 'line-width': 2.5, 'line-dasharray': [2, 1.5] } },
+      { id: 'meas0', type: 'line', source: 'meas', paint: { 'line-color': p.halo, 'line-width': 7 } }, { id: 'meas', type: 'line', source: 'meas', paint: { 'line-color': o.go, 'line-width': 3.5, 'line-dasharray': [2, 1] } },
+      { id: 'measdots', type: 'circle', source: 'meas', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 6, 'circle-color': o.go, 'circle-stroke-color': p.halo, 'circle-stroke-width': 2.5 } },
       { id: 'acc', type: 'fill', source: 'me', paint: { 'fill-color': o.go, 'fill-opacity': .14 } }
     ]
   };
@@ -147,6 +150,8 @@ function draw(d) {
   if (!d || d.pos || d.hdg !== undefined) { if (pos) { me.setLngLat([pos.lng, pos.lat]).setRotation(hdg || 0).addTo(map); } }
   if (!d || d.pos) set('me', pos && pos.acc > 15 ? ring(pos, pos.acc) : EMPTY);
   if (!d || 'line' in d) set('go', line(l)); if (!d || 'trail' in d) set('trail', line(trail));
+  if (!d || 'rings' in d) set('rings', { type: 'FeatureCollection', features: (data.rings || []).map(r => ring(r, r.r)) });
+  if (!d || 'meas' in d) { const m = data.meas || []; set('meas', { type: 'FeatureCollection', features: [...(m.length > 1 ? [line((m.length > 2 && data.shut ? [...m, m[0]] : m).map(q => [q.lat, q.lng]))] : []), ...m.map(q => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [q.lng, q.lat] } }))] }); }
   if (!d || 'areas' in d) set('areas', { type: 'FeatureCollection', features: (areas || []).map(a => { const [w, s, e, n] = a.box; return line([[s, w], [s, e], [n, e], [n, w], [s, w]]); }) });
 }
 function setPins(list, tap) {
@@ -171,6 +176,7 @@ function radar(cv, o) {   // o: pos, hdg, up (degrees at the top), range, places
   c.save(); c.beginPath(); c.arc(X, Y, rad, 0, 7); c.clip();
   const spot = p => { const v = Geo.inv(o.pos, p); return { ...v, xy: at(v.brg, v.d) }; };
   if (o.trail?.length > 1) { c.strokeStyle = ink; c.lineWidth = 2.5; c.lineJoin = 'round'; c.globalAlpha = .7; c.beginPath(); const st = Math.ceil(o.trail.length / 1500); o.trail.forEach((p, i) => { if (i % st && i !== o.trail.length - 1) return; const [x, y] = spot({ lat: p[0], lng: p[1] }).xy; i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.stroke(); c.globalAlpha = 1; }
+  for (const g of o.rings || []) { const [x, y] = spot(g).xy; c.strokeStyle = go; c.lineWidth = 2; c.setLineDash([6, 5]); c.beginPath(); c.arc(x, y, Math.max(3, g.r * px), 0, 7); c.stroke(); c.setLineDash([]); }
   if (o.goal) { const [x, y] = spot(o.goal).xy; c.strokeStyle = go; c.lineWidth = 3.5; c.beginPath(); c.moveTo(X, Y); c.lineTo(x, y); c.stroke(); }
   c.restore();
   c.font = '500 13px Plex, Num, sans-serif'; const boxes = [];

@@ -1,6 +1,6 @@
 name: Android
 on:
-  push: { branches: [main], paths-ignore: ['README.md'] }
+  push: { branches: [main], paths-ignore: ['README.md', 'tools/tide.py', '.github/workflows/tide.yml'] }
   workflow_dispatch:
 permissions: { contents: write }
 concurrency: { group: android, cancel-in-progress: false }
@@ -13,7 +13,7 @@ jobs:
         with: { distribution: temurin, java-version: 17, cache: gradle }
       - uses: actions/cache@v4
         with: { path: ~/.m2/repository/org/robolectric, key: robolectric-4.14.1 }
-      - run: node test/geo_test.js
+      - run: node test/geo_test.js && node test/trip_test.js
       - run: cd android && ./gradlew testDebugUnitTest --console=plain
   try:   # the app on a real Android: start, GPS, save, track with the screen off, alert
     runs-on: ubuntu-24.04

@@ -66,16 +66,28 @@ class CoreTest {
         assertEquals("الغروب 5:00 م", Core.face(state(false), null, day + 43300000).big); assertEquals("ما فيه هدف", Core.face(JSONObject(), null, 0).big); assertEquals("ننتظر موقعك", Core.face(state(true), null, day).big)
     }
 
+    @Test fun anchorHomeAndTrip() {
+        val a = Core.Anchor(); repeat(5) { assertFalse(a.hit(30.0, 40.0, 5.0, 1000)) }; assertFalse(a.hit(60.0, 40.0, 5.0, 2000)); assertFalse(a.hit(900.0, 40.0, 80.0, 2500)); assertFalse(a.hit(61.0, 40.0, 5.0, 3000)); assertTrue(a.hit(62.0, 40.0, 5.0, 4000))
+        a.hush(5000); repeat(4) { assertFalse(a.hit(90.0, 40.0, 5.0, 9000)) }; assertTrue(a.hit(90.0, 40.0, 5.0, 305000))
+        val s = state(false).put("home", JSONObject().put("name", "بيت").put("lat", 29.3759).put("lng", 47.9774).put("v", 10).put("spare", 30).put("day", day)); val set = day + 61200000
+        val h = Core.home(s, JSONObject().put("lat", 29.3759).put("lng", 47.9774), day)!!; assertEquals(set - 1800000, h.by); assertNull(Core.home(s, null, set + 10800001)); assertEquals(set - 3600000 - 1800000, Core.leaveBy(set, 30000.0, 10.0, 1800000))
+        val st = Store(c); fun r(i: Int, t: Int) = state(false).put("route", JSONObject().put("t", t).put("i", i).put("stops", JSONArray("""[{"name":"a","lat":29,"lng":48},{"name":"b","lat":29.1,"lng":48}]""")))
+        st.take(r(0, 7)); assertEquals("b", st.next()); assertNull(st.next()); assertEquals("b", st.state.getJSONObject("goal").getString("name"))
+        st.take(r(0, 7)); assertEquals(1, st.state.getJSONObject("route").getInt("i")); assertEquals("b", st.state.getJSONObject("goal").getString("name")); st.take(r(0, 8)); assertEquals(0, st.state.getJSONObject("route").getInt("i"))
+        assertTrue(TripService.busy(s)); assertFalse(TripService.busy(state(false)))
+    }
+
     @Test fun widgetDraws() {
         val out = File("build/shots").apply { mkdirs() }; val now = System.currentTimeMillis(); val dn = now - (now + 10800000) % 86400000
-        fun shot(name: String, s: JSONObject, w: Int, h: Int) {
-            s.put("days", JSONArray().apply { for (i in 0..1) put(JSONObject().put("d", dn + i * 86400000L).put("rise", dn + i * 86400000L + 24120000).put("set", dn + i * 86400000L + 61200000).put("spring", true)) })
+        fun shot(name: String, s: JSONObject, w: Int, h: Int, elong: Double = 60.0, make: (Int) -> android.widget.RemoteViews = { BoslaWidget.views(c, it) }) {
+            s.put("days", JSONArray().apply { for (i in 0..1) put(JSONObject().put("d", dn + i * 86400000L).put("rise", dn + i * 86400000L + 24120000).put("set", dn + i * 86400000L + 61200000).put("spring", true).put("elong", elong)) })
             Store(c).state = s; Store(c).pos = JSONObject().put("lat", 29.3759).put("lng", 47.9774).put("t", now - 300000)
-            val v = BoslaWidget.views(c, h).apply(c, FrameLayout(c)); val k = c.resources.displayMetrics.density
+            val v = make(h).apply(c, FrameLayout(c)); val k = c.resources.displayMetrics.density
             v.measure(View.MeasureSpec.makeMeasureSpec((w * k).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec((h * k).toInt(), View.MeasureSpec.EXACTLY)); v.layout(0, 0, v.measuredWidth, v.measuredHeight)
-            for (id in listOf(R.id.title, R.id.big, R.id.where, R.id.sky)) v.findViewById<TextView>(id).let { if (it.visibility == View.VISIBLE) { assertTrue("$name cut", it.layout.getEllipsisCount(0) == 0); assertTrue("$name high", it.top >= 0 && it.bottom <= (it.parent as View).height && (it.parent as View).let { p -> p.top >= 4 && p.bottom <= v.height - 4 }) } }
+            for (id in listOf(R.id.title, R.id.big, R.id.where, R.id.sky)) v.findViewById<TextView>(id)?.let { if (it.visibility == View.VISIBLE) { assertTrue("$name cut", it.layout.getEllipsisCount(0) == 0); assertTrue("$name high", it.top >= 0 && it.bottom <= (it.parent as View).height && (it.parent as View).let { p -> p.top >= 4 && p.bottom <= v.height - 4 }) } }
             val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); Canvas(b).apply { drawColor(Color.GRAY); v.draw(this) }; File(out, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
         shot("goal", state(true), 330, 130); shot("sun", state(true, true), 260, 110); shot("none", state(false), 330, 130); shot("thin", state(true), 260, 56)
+        shot("save", state(true), 60, 60) { BoslaWidget.save(c) }; shot("sky", state(true), 150, 62) { BoslaWidget.sky(c) }; shot("sky2", state(true, true), 130, 56, 250.0) { BoslaWidget.sky(c) }
     }
 }

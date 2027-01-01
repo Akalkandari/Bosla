@@ -52,6 +52,9 @@ object Core {
         }
     }
 
+    /** "#fff" too: CSS allows it, Android's own parser does not. */
+    fun hex(s: String) = if (s.length == 4 && s[0] == '#') "#" + s.drop(1).map { "$it$it" }.joinToString("") else s
+
     data class Face(val title: String, val big: String, val where: String, val sky: String)
 
     fun ago(ms: Long): String { val m = ms / 60000; return when { m < 2 -> "الآن"; m < 60 -> "قبل " + count(m, "دقيقة", "دقيقتين", "دقايق"); m < 1440 -> "قبل " + count(m / 60, "ساعة", "ساعتين", "ساعات"); else -> "قبل " + count(m / 1440, "يوم", "يومين", "أيام") } }

@@ -26,13 +26,14 @@ class BoslaWidget : AppWidgetProvider() {
 
         fun views(c: Context, heightDp: Int): RemoteViews {
             val s = Store(c); val state = s.state; val f = Core.face(state, s.pos, System.currentTimeMillis()); val col = state.optJSONObject("col")
-            fun color(k: String, d: String) = runCatching { Color.parseColor(col?.optString(k, d)) }.getOrElse { Color.parseColor(d) }
+            fun color(k: String, d: String) = runCatching { Color.parseColor(Core.hex(col?.optString(k, d) ?: d)) }.getOrElse { Color.parseColor(d) }
             val ink = color("ink", "#E6ECD9"); val dim = color("dim", "#A3AE90"); val go = color("go", "#FF9A2E")
             return RemoteViews(c.packageName, R.layout.widget).apply {
                 setInt(R.id.card, "setColorFilter", color("bg", "#0E110B")); setInt(R.id.saveBg, "setColorFilter", go); setInt(R.id.saveIcon, "setColorFilter", color("goink", "#1C0F00"))
                 for ((id, text, tint) in listOf(Triple(R.id.title, f.title, ink), Triple(R.id.big, f.big, go), Triple(R.id.where, f.where, ink), Triple(R.id.sky, f.sky, dim))) { setTextViewText(id, text); setTextColor(id, tint) }
-                setViewVisibility(R.id.sky, if (f.sky.isEmpty() || heightDp < 105) View.GONE else View.VISIBLE)
-                setViewVisibility(R.id.where, if (heightDp < 72) View.GONE else View.VISIBLE)
+                setViewVisibility(R.id.sky, if (f.sky.isEmpty() || heightDp < 124) View.GONE else View.VISIBLE)
+                setViewVisibility(R.id.title, if (heightDp < 76) View.GONE else View.VISIBLE)   // on one row the distance alone
+                setViewVisibility(R.id.where, if (heightDp < 92) View.GONE else View.VISIBLE)
                 setOnClickPendingIntent(android.R.id.background, open(c, "goal")); setOnClickPendingIntent(R.id.save, open(c, "save"))
             }
         }

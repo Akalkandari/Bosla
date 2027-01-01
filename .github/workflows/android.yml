@@ -30,7 +30,7 @@ jobs:
           yes | $B/sdkmanager --licenses >/dev/null 2>&1 || true; $B/sdkmanager --install emulator platform-tools "$I" >/dev/null; echo no | $B/avdmanager create avd -f -n t -k "$I" -d pixel_6 >/dev/null
           nohup emulator -avd t -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -memory 3072 > emu.log 2>&1 &
           timeout 240 adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done' || { tail -30 emu.log; exit 1; }
-          python3 tools/try.py
+          python3 -m venv /tmp/v && /tmp/v/bin/pip -q install websocket-client==1.8.0 && /tmp/v/bin/python tools/try.py
       - name: Keep the pictures
         if: always()
         run: |

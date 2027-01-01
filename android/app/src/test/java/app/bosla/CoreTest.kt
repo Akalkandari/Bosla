@@ -73,7 +73,7 @@ class CoreTest {
             Store(c).state = s; Store(c).pos = JSONObject().put("lat", 29.3759).put("lng", 47.9774).put("t", now - 300000)
             val v = BoslaWidget.views(c, h).apply(c, FrameLayout(c)); val k = c.resources.displayMetrics.density
             v.measure(View.MeasureSpec.makeMeasureSpec((w * k).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec((h * k).toInt(), View.MeasureSpec.EXACTLY)); v.layout(0, 0, v.measuredWidth, v.measuredHeight)
-            for (id in listOf(R.id.title, R.id.big, R.id.where, R.id.sky)) v.findViewById<TextView>(id).let { if (it.visibility == View.VISIBLE) { assertTrue("$name cut", it.layout.getEllipsisCount(0) == 0); assertTrue("$name high", it.top >= 0 && (it.parent as View).let { p -> p.top >= 0 && p.bottom <= v.height }) } }
+            for (id in listOf(R.id.title, R.id.big, R.id.where, R.id.sky)) v.findViewById<TextView>(id).let { if (it.visibility == View.VISIBLE) { assertTrue("$name cut", it.layout.getEllipsisCount(0) == 0); assertTrue("$name high", it.top >= 0 && it.bottom <= (it.parent as View).height && (it.parent as View).let { p -> p.top >= 4 && p.bottom <= v.height - 4 }) } }
             val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888); Canvas(b).apply { drawColor(Color.GRAY); v.draw(this) }; File(out, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
         shot("goal", state(true), 330, 130); shot("sun", state(true, true), 260, 110); shot("none", state(false), 330, 130); shot("thin", state(true), 260, 56)

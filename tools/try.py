@@ -1,5 +1,5 @@
 """Uses the installed app on an emulator as a person would. Run by .github/workflows/android.yml. Pictures go to shots/."""
-import os, re, subprocess, sys, time
+import json, os, re, subprocess, sys, time, urllib.request, websocket
 os.makedirs('shots', exist_ok=True); P = 'app.bosla'
 def adb(*a, ok=True): r = subprocess.run(['adb', *a], capture_output=True, timeout=60); return r.stdout.decode(errors='replace')
 def sh(c): return adb('shell', c)
@@ -19,10 +19,32 @@ def find(t, wait=15):
                 a = list(map(int, re.search(r'bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"', n).groups()))
                 if a[2] > a[0] and a[3] > a[1]: return (a[0] + a[2]) // 2, (a[1] + a[3]) // 2
     return None
-def tap(t, wait=15):
-    at = find(t, wait)
-    if not at: shot('failed'); open('shots/screen.xml', 'w').write(screen()); open('shots/log.txt', 'w').write(adb('logcat', '-d')[-60000:]); sys.exit(f'FAIL: no "{t}" on the screen')
-    sh(f'input tap {at[0]} {at[1]}'); time.sleep(1)
+def js(e):   # asks the page itself: the moving needle never lets Android's own screen reader settle
+    for n in range(20):
+        try:
+            pid = sh(f'pidof {P}').strip(); adb('forward', 'tcp:9333', f'localabstract:webview_devtools_remote_{pid}')
+            t = [x for x in json.load(urllib.request.urlopen('http://127.0.0.1:9333/json', timeout=5)) if x['type'] == 'page'][0]
+            w = websocket.create_connection(t['webSocketDebuggerUrl'], timeout=10, suppress_origin=True)
+            w.send(json.dumps({'id': 1, 'method': 'Runtime.evaluate', 'params': {'expression': e, 'returnByValue': True, 'awaitPromise': True}}))
+            while True:
+                m = json.loads(w.recv())
+                if m.get('id') == 1: w.close(); return m['result']['result'].get('value')
+        except Exception as x: err = x; time.sleep(1)
+    print('page not reachable', err); return None
+def see(t, wait=15):
+    end = time.time() + wait
+    while time.time() < end:
+        if t in (js("[...document.querySelectorAll('body, dialog[open]')].map(e => e.innerText).join(' ')") or ''): return True
+        time.sleep(.5)
+    return False
+def tap(t, wait=15):   # a real finger on the real place of the button
+    end = time.time() + wait
+    while time.time() < end:
+        r = js("(() => { const t = %s, top = document.querySelector('dialog[open]') || document; const b = [...top.querySelectorAll('button, a, [data-a], summary')].find(e => (e.innerText + (e.getAttribute('aria-label') || '')).includes(t) && e.getClientRects().length); if (!b) return null; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2, devicePixelRatio] })()" % json.dumps(t))
+        if r:
+            sh(f'input tap {int(r[0] * r[2])} {int(r[1] * r[2] + BAR)}'); time.sleep(1.2); return
+        time.sleep(.5)
+    need(False, f'button "{t}"')
 def need(c, w):
     print(('ok   ' if c else 'FAIL ') + w, flush=True)
     if not c: shot('failed'); open('shots/log.txt', 'w').write(adb('logcat', '-d')[-60000:]); sys.exit(1)
@@ -33,28 +55,31 @@ def file(n): return sh(f'run-as {P} cat {n}')
 
 print(adb('install', '-r', 'android/app/build/outputs/apk/debug/app-debug.apk')); adb('logcat', '-c'); sh('settings put secure location_mode 3')
 geo(29.3759, 47.9774); sh(f'am start -W -n {P}/.MainActivity'); time.sleep(6); shot('1-open')
+BAR = int(re.search(r'statusBars frame=\[0,0\]\[\d+,(\d+)\]', sh('dumpsys window') ).group(1)) if re.search(r'statusBars frame=\[0,0\]\[\d+,(\d+)\]', sh('dumpsys window')) else int(js('(screen.height - innerHeight) * devicePixelRatio') * .6)
+print('status bar', BAR)
 tap('شغّل البوصلة', 40); time.sleep(1); shot('2-permission')
 for t in ('While using', 'أثناء استخدام'):
-    if find(t, 4): tap(t); break
-walk(4, 29.3759, 0); need(find('دقة', 20), 'GPS reaches the screens'); shot('3-compass')
+    at = find(t, 4)
+    if at: sh(f'input tap {at[0]} {at[1]}'); break
+walk(4, 29.3759, 0); need(see('دقة', 20), 'GPS reaches the screens'); shot('3-compass')
 adb('emu', 'sensor', 'set', 'magnetic-field', '0:-20:-40'); time.sleep(1)
-need(not find('ما فيه حساس', 2), 'the compass sensor answers')
+need(not see('ما فيه حساس', 2), 'the compass sensor answers')
 sh(f'pm grant {P} android.permission.POST_NOTIFICATIONS')
 tap('سجّل دربي'); walk(6, 29.3759, .0004); need('TripService' in sh(f'dumpsys activity services {P}'), 'tracking service runs'); shot('4-track')
 n0 = len(re.findall(r'^\[', sh(f"run-as {P} sh -c 'cat files/trip-*'"), re.M))
 sh('input keyevent KEYCODE_SLEEP'); time.sleep(2); walk(12, 29.3783, .0004)
 n1 = len(re.findall(r'^\[', sh(f"run-as {P} sh -c 'cat files/trip-*'"), re.M)); need(n1 >= n0 + 8, f'keeps drawing with the screen off ({n0} -> {n1} points)')
 sh('input keyevent KEYCODE_WAKEUP'); sh('wm dismiss-keyguard'); time.sleep(3); shot('5-after-sleep')
-m = re.search(r'text="([\d.]+) ?(متر|كم)', screen()); print('track on screen:', m and m.group(0))
+print('track on screen:', js('track.pts.length + " points, " + track.m.toFixed(0) + " m"')); need(js('track.m > 500'), 'the screens took over what was drawn in the dark')
 # the way back, and the alert with the screen off
-adb('logcat', '-c'); at = find('كم', 5); tap('كم'); tap('ارجع على نفس دربي'); time.sleep(3); shot('6-back')
+adb('logcat', '-c'); js('ACT.rec()'); tap('ارجع على نفس دربي'); time.sleep(3); shot('6-back')
 sh('input keyevent KEYCODE_SLEEP'); time.sleep(1); walk(18, 29.3827, -.0004)
 note = sh('dumpsys notification --noredact'); need('قربت من' in note, 'rings near the target with the screen off')
 sh('input keyevent KEYCODE_WAKEUP'); sh('wm dismiss-keyguard'); time.sleep(2); sh('cmd statusbar expand-notifications'); time.sleep(2); shot('7-notification'); sh('cmd statusbar collapse'); time.sleep(1)
 # the widget's save button, from closed
-sh(f'am start -n {P}/.MainActivity -a app.bosla.save'); time.sleep(3); geo(29.376, 47.9774); need(find('انحفظ موقعك', 15), 'the save button saves this place'); shot('8-saved'); tap('تم')
+sh(f'am start -n {P}/.MainActivity -a app.bosla.save'); time.sleep(3); geo(29.376, 47.9774); need(see('انحفظ موقعك', 15), 'the save button saves this place'); shot('8-saved'); tap('تم')
 # closed by force and opened again: everything is still there
-sh(f'am force-stop {P}'); sh(f'am start -W -n {P}/.MainActivity -a app.bosla.places'); time.sleep(5); need(find('موقع 1', 15), 'saved places survive a restart'); shot('9-places')
-sh('svc wifi disable; svc data disable'); sh(f'am force-stop {P}'); sh(f'am start -W -n {P}/.MainActivity -a app.bosla.radar'); time.sleep(6); need(find('رادار', 15), 'opens with no network'); shot('10-radar')
-sh('svc wifi enable; svc data enable'); time.sleep(8); tap('خريطة'); time.sleep(12); shot('11-map')
-crash = adb('logcat', '-d', '-b', 'crash'); need(P not in crash, 'no crash'); js = [l for l in adb('logcat', '-d').splitlines() if 'Uncaught' in l]; need(not js, f'no script errors {js[:3]}')
+sh(f'am force-stop {P}'); sh(f'am start -W -n {P}/.MainActivity -a app.bosla.places'); time.sleep(5); need(see('موقع 1', 15), 'saved places survive a restart'); shot('9-places')
+sh('svc wifi disable; svc data disable'); sh(f'am force-stop {P}'); sh(f'am start -W -n {P}/.MainActivity -a app.bosla.radar'); time.sleep(6); need(see('رادار', 15), 'opens with no network'); shot('10-radar')
+sh('svc wifi enable; svc data enable'); time.sleep(8); js("S.kind = 'map'; tab('map')"); time.sleep(12); shot('11-map')
+crash = adb('logcat', '-d', '-b', 'crash'); need(P not in crash, 'no crash'); bad = [l for l in adb('logcat', '-d').splitlines() if 'Uncaught' in l]; need(not bad, f'no script errors {bad[:3]}')

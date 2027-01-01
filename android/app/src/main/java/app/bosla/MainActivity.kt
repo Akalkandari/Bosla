@@ -26,7 +26,8 @@ class MainActivity : Activity(), SensorEventListener {
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(b: Bundle?) {
-        super.onCreate(b); me = this; if (b == null) take(intent)
+        super.onCreate(b); me = this; WebView.setWebContentsDebuggingEnabled(applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0)   // test builds only
+        if (b == null) take(intent)
         box = FrameLayout(this).apply { setBackgroundColor(getColor(R.color.ground)) }; web = WebView(this); box.addView(web); setContentView(box)
         if (Build.VERSION.SDK_INT >= 30) {
             window.setDecorFitsSystemWindows(false)
@@ -112,7 +113,7 @@ class MainActivity : Activity(), SensorEventListener {
             val s = JSONObject(text); store.state = s
             s.optJSONObject("last")?.let { p -> val old = store.pos; if (old == null || old.optDouble("lat") != p.getDouble("lat") || old.optDouble("lng") != p.getDouble("lng")) store.pos = p.put("t", p.optLong("t", System.currentTimeMillis())) }
             runOnUiThread {
-                val bg = runCatching { Color.parseColor(s.getJSONObject("col").getString("bg")) }.getOrDefault(Color.BLACK); box.setBackgroundColor(bg); paintBars(bg, s.optBoolean("light"))
+                val bg = runCatching { Color.parseColor(Core.hex(s.getJSONObject("col").getString("bg"))) }.getOrDefault(Color.BLACK); box.setBackgroundColor(bg); paintBars(bg, s.optBoolean("light"))
                 val k = "${s.opt("goal")}|${s.opt("rec")}|${s.opt("radius")}"; if (k != key) { key = k; trip() }
                 BoslaWidget.refresh(this@MainActivity)
             }

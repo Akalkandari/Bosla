@@ -22,10 +22,10 @@ const icon = c => svg((CATS[c] || CATS.pin)[1]);
 const WA = ['شمال', 'شمال شرق', 'شرق', 'جنوب شرق', 'جنوب', 'جنوب غرب', 'غرب', 'شمال غرب'], wind = d => WA[Math.round(d / 45) % 8];
 const FMT = [['dd', 'درجات عشرية (جوجل ماب)'], ['ddm', 'قارمن والبحر'], ['dms', 'درجات ودقائق وثواني'], ['utm', 'UTM'], ['mgrs', 'شبكة MGRS العسكرية'], ['link', 'رابط جوجل ماب']];
 
-const S = Object.assign({ theme: 'tac', night: false, sea: false, mag: false, radius: 100, sound: true, fmt: 'ddm', tab: 'compass', kind: 'map', sat: false, up: false, range: 4, goal: null, rec: null, back: null, view: { lat: 29.2, lng: 47.9, zoom: 7.5 }, last: null, started: false }, read('s', {}));
+const S = Object.assign({ theme: 'tac', night: false, sea: false, mag: false, radius: 100, sound: true, ride: true, fmt: 'ddm', tab: 'compass', kind: 'map', sat: false, up: false, range: 4, goal: null, rec: null, back: null, view: { lat: 29.2, lng: 47.9, zoom: 7.5 }, last: null, started: false }, read('s', {}));
 const keep = () => write('s', S);
 let places = read('wp', []), areas = read('areas', []), tracks = [], track = null, shown = null;   // track: being recorded; shown: an old one on the map
-let pos = null, mag = null, magAt = 0, smooth = null, decl = 0, declAt = null, gpsErr = '', noSensor = false, armed = true, cat = '', watch = null;
+let pos = null, mag = null, smooth = null, decl = 0, declAt = null, gpsErr = '', noSensor = false, armed = true, cat = '', watch = null;
 
 /* ---------- numbers as people read them ---------- */
 const NM = 1852;
@@ -42,14 +42,28 @@ const num = ([v, u]) => `<b>${v}<i>${u}</i></b>`;
 const here = () => pos || S.last;
 
 /* ---------- heading: always kept as true north, shown as the person chose ---------- */
-const trueHdg = () => mag != null && Date.now() - magAt < 4000 ? Geo.norm360(mag + decl) : pos && pos.speed > 1 && pos.course != null ? pos.course : null;
+// A phone lying still sends nothing, so a quiet sensor is still right. On the move, among engines and steel, the GPS
+// course beats any magnet: it takes over at 18 km/h and gives back below 11.
+let byGps = false;
+function trueHdg() {
+  const moving = pos && pos.course != null && Date.now() - pos.t < 5000, v = moving ? pos.speed : 0;
+  byGps = mag == null ? v > 1 : S.ride && v > (byGps ? 3 : 5);
+  return byGps ? pos.course : mag == null ? null : Geo.norm360(mag + decl);
+}
 const show = d => Geo.norm360(d - (S.mag ? decl : 0)), deg = d => String(Math.round(Geo.norm360(d)) % 360).padStart(3, '0') + '°';
 function onTurn(e) {
-  let h = null;
+  let h = null; const turn = screen.orientation?.angle ?? window.orientation ?? 0;
   if (typeof e.webkitCompassHeading === 'number') { h = e.webkitCompassHeading; badMag = e.webkitCompassAccuracy < 0 || e.webkitCompassAccuracy > 25; }
-  else if (e.absolute && e.alpha != null) h = 360 - e.alpha;
+  else if (e.alpha != null) { const a = Geo.pointing(e.alpha, e.beta, e.gamma, turn); if (e.absolute) { h = a - turn; magnet(a); } else { gyro = a; gyroAt = e.timeStamp; } }
   if (h == null) return;
-  mag = Geo.norm360(h + (screen.orientation?.angle ?? window.orientation ?? 0)); magAt = Date.now(); if ($('#start').hidden === false) started(); wake();
+  mag = Geo.norm360(h + turn); if ($('#start').hidden === false) started(); wake();
+}
+// Android also tells how far the phone turned with no magnet involved. If the compass swings and the phone did not, it is metal or a magnet.
+let gyro = null, gyroAt = 0, gap = null, slow = null, magT = 0;
+function magnet(a) {
+  const now = performance.now(), dt = Math.min(1, (now - magT) / 1000); magT = now; if (gyro == null || now - gyroAt > 1000) return;
+  const g = Geo.diff(a, gyro); if (gap == null) { gap = slow = g; return; }
+  gap += Geo.diff(g, gap) * Math.min(1, dt / .8); slow += Geo.diff(gap, slow) * Math.min(1, dt / 45); badMag = Math.abs(Geo.diff(gap, slow)) > 15;
 }
 let badMag = false, raf = 0, denied = false;
 function wake() { if (!raf && !document.hidden) raf = requestAnimationFrame(spin); }
@@ -96,7 +110,7 @@ function needle() {
   $('#arrow').toggleAttribute('hidden', a == null); if (a != null) $('#arrow').setAttribute('transform', `rotate(${a})`);
   $('#lub').setAttribute('fill', on ? 'var(--ok)' : I);
   $('#hdgName').textContent = !live ? (noSensor ? 'ما فيه حساس بوصلة' : denied ? 'البوصلة تبي إذنك' : S.started ? 'ننتظر البوصلة' : 'البوصلة واقفة') : a == null ? wind(h) : on ? 'على الخط' : `لف ${a > 0 ? 'يمين' : 'يسار'} ${Math.round(Math.abs(a))}°`;
-  $('#hdgNote').textContent = !live ? (noSensor ? 'تحرّك والاتجاه يجي من الـ GPS' : '') : mag == null || Date.now() - magAt > 4000 ? 'الاتجاه من حركة الـ GPS' : badMag ? 'عايرها: حرّك الجوال على شكل 8' : '';
+  $('#hdgNote').textContent = !live ? (noSensor ? 'تحرّك والاتجاه يجي من الـ GPS' : '') : byGps ? 'الاتجاه من حركة الـ GPS' : badMag ? 'يمكن قربك مغناطيس أو حديد. ابعد وحرّك الجوال على شكل 8' : '';
 }
 
 /* ---------- position ---------- */
@@ -333,9 +347,10 @@ function more() {
     <h2>شكل البوصلة</h2><div class="looks">${Object.entries(LOOK).map(([k, [n, b, i, g]]) => `<button data-act="theme" data-v="${k}" aria-pressed="${S.theme === k}"><svg viewBox="-50 -50 100 100"><circle r="46" fill="${b}" stroke="${i}" stroke-width="3"/>${around(12, a => tick(a, a % 90 ? 36 : 30, 41, a % 90 ? 2 : 5, i))}<path d="M0-26 10 8 0 2-10 8z" fill="${g}"/></svg>${n}</button>`).join('')}</div>
     <h2>التنبيه والاتجاه</h2><label class="f">نبّهني قبل الهدف بـ</label><div class="chips wrap">${[50, 100, 200, 500, 1000].map(r => `<button class="chip" data-act="radius" data-v="${r}" aria-pressed="${S.radius === r}">${r < 1000 ? r + ' متر' : '1 كم'}</button>`).join('')}</div>
     ${sw('sound', S.sound, 'صوت مع التنبيه', ios ? 'الآيفون ما يسمح للمواقع تهز الجهاز، فالتنبيه صوت ووميض.' : 'اهتزاز ووميض، ومعهم صوت.')}
+    ${sw('ride', S.ride, 'اتبع الـ GPS وأنا أمشي', 'فوق 18 كم/س الاتجاه يجي من حركتك، لأن حديد السيارة والطراد يخرب البوصلة.')}
     ${sw('mag', S.mag, 'شمال مغناطيسي', `للي يمشي على بوصلة عادية. ${declAt ? `الفرق بمكانك ${Math.abs(decl).toFixed(1)}° ${decl >= 0 ? 'شرق' : 'غرب'}.` : 'الافتراضي الشمال الحقيقي، مثل الخريطة.'}`)}
     <h2>نسخة احتياطية</h2><small>مواقعك محفوظة بجهازك بس. صدّرها لملف واحفظه بالملفات أو دزه لنفسك.</small><div class="two"><button class="primary" data-act="export">تصدير</button><button class="second" data-act="import">استرجاع</button></div>
-    <p style="margin-top:28px"><small>للملاحة المساعدة، مو بديل عن الخرائط البحرية الرسمية. خل معك وسيلة ثانية دايماً.</small></p>`;
+    <p style="margin-top:28px"><small>للملاحة المساعدة، مو بديل عن الخرائط البحرية الرسمية. خل معك وسيلة ثانية دايماً.<br>نسخة 2</small></p>`;
 }
 async function exportAll() {
   if (track) await storeTrack(); const d = new Date(), n = `bosla-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.json`;
@@ -392,7 +407,7 @@ const ACT = {
   delarea(b) { if (b.dataset.sure) { const a = areas.find(x => x.id === b.dataset.v); areas = areas.filter(x => x !== a); write('areas', areas); BMap.dropArea(a, areas).catch(() => {}); areaSheet(); paint(); } else { b.dataset.sure = 1; b.textContent = 'متأكد؟'; } },
   track: b => trackSheet(tracks.find(t => t.id === b.dataset.v)), hidetrack() { shown = null; paint(); }, showtrack() { shown = cur; closeSheet(); S.kind = 'map'; follow = false; const la = cur.pts.map(p => p[0]), lo = cur.pts.map(p => p[1]), b = [[Math.min(...lo), Math.min(...la)], [Math.max(...lo), Math.max(...la)]]; tab('map'); openMap().then(() => BMap.map?.fitBounds(b, { padding: 70, maxZoom: 16, animate: false })); },
   deltrack() { const t = cur; tracks = tracks.filter(x => x !== t); if (shown === t) shown = null; BMap.Store.del('tracks', t.id); closeSheet(); list(); toast(`انحذف ${t.name}`, () => { tracks.push(t); tracks.sort((a, b) => b.t - a.t); BMap.Store.put('tracks', t); paint(); }); },
-  theme(b) { S.theme = b.dataset.v; again(); }, radius(b) { S.radius = +b.dataset.v; armed = true; keep(); more(); }, sound() { S.sound = !S.sound; keep(); if (S.sound) beep(1); more(); }, mag() { S.mag = !S.mag; keep(); marks(); more(); }, export: exportAll, import: () => $('#file').click()
+  theme(b) { S.theme = b.dataset.v; again(); }, radius(b) { S.radius = +b.dataset.v; armed = true; keep(); more(); }, sound() { S.sound = !S.sound; keep(); if (S.sound) beep(1); more(); }, ride() { S.ride = !S.ride; keep(); more(); }, mag() { S.mag = !S.mag; keep(); marks(); more(); }, export: exportAll, import: () => $('#file').click()
 };
 document.addEventListener('click', e => { if (e.target === dlg && !job) return closeSheet(); const b = e.target.closest('[data-act],[data-tab]'); if (!b) return; b.dataset.tab ? tab(b.dataset.tab) : ACT[b.dataset.act](b); });
 document.addEventListener('input', e => { if (e.target.id === 'find') list(); else if (e.target.id === 'paste' || e.target.dataset.c) found(true); });
@@ -407,6 +422,7 @@ setInterval(() => { if (document.hidden) return; marks(); if (S.tab === 'sky') s
   look(); tab(S.tab); if (S.started) { start(false); }
   try { tracks = (await BMap.Store.all('tracks')).sort((a, b) => b.t - a.t); track = tracks.find(t => t.id === S.rec) || null; if (!track) S.rec = null; tracks = tracks.filter(t => t !== track && t.pts.length > 1); } catch { S.rec = null; }
   paint(); awake();
+  const sw = navigator.serviceWorker; if (sw?.controller) sw.addEventListener('controllerchange', () => { if (!dlg.open && performance.now() < 20000) location.reload(); }, { once: true });   // a new version: take it at once
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 })();

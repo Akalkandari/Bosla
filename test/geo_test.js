@@ -28,6 +28,14 @@ assert.equal(G.format({ lat: 29.3759, lng: 47.9774 }, 'ddm'), "N 29° 22.554' E 
 // distance (Geoscience Australia's published line), and turns across north
 const v = G.inv({ lat: -(37 + 57 / 60 + 3.7203 / 3600), lng: 144 + 25 / 60 + 29.5244 / 3600 }, { lat: -(37 + 39 / 60 + 10.1561 / 3600), lng: 143 + 55 / 60 + 35.3839 / 3600 });
 near(v.d, 54972.271, .01, 'distance'); near(v.brg, 306.868, .001, 'bearing'); near(G.diff(10, 350), 20, 1e-9, 'turn'); near(G.diff(350, 10), -20, 1e-9, 'turn'); assert.equal(G.inv({ lat: 1, lng: 1 }, { lat: 1, lng: 1 }).d, 0); n++;
+// the phone's direction: flat, rolled, raised, held up, past upright, sideways
+for (const h of [0, 90, 200, 359]) for (const b of [0, 20, 45, 70, 85, 89.9]) near(G.diff(G.pointing(360 - h, b, 0), h), 0, .01, `raised ${b} facing ${h}`);
+near(G.pointing(270, 10, 35), 90, .01, 'flat and rolled'); near(G.diff(G.pointing(90, 80, 180), 90), 0, .01, 'past upright, as browsers report it'); near(G.pointing(270, 110, 0), 90, .01, 'past upright');
+near(G.pointing(0, 0, 0, 90), 90, .01, 'screen turned'); near(G.pointing(180, 0, -80, 90), G.pointing(180, 0, -88, 90), 12, 'screen turned and raised');
+{ // held up facing east and twisted 10 degrees: the top edge alone said 45
+  const r = Math.PI / 180, turn = (p, tw) => { const a = 270 * r, b = p * r, t = tw * r, X = [Math.cos(a), Math.sin(a), 0], Y = [-Math.cos(b) * Math.sin(a), Math.cos(b) * Math.cos(a), Math.sin(b)], Z = [Math.sin(a) * Math.sin(b), -Math.cos(a) * Math.sin(b), Math.cos(b)], x = X.map((v, i) => v * Math.cos(t) + Y[i] * Math.sin(t)), y = Y.map((v, i) => v * Math.cos(t) - X[i] * Math.sin(t)), s = Z[2] < 0 ? -1 : 1, be = Math.asin(y[2]); return [Math.atan2(-y[0] * s, y[1] * s) / r, (s < 0 ? Math.PI - be : be) / r, Math.atan2(-x[2] * s, Z[2] * s) / r]; };
+  for (const p of [70, 80, 88, 95, 110]) near(G.pointing(...turn(p, 10)), 90, 1, `held up at ${p}, twisted`);
+}
 // NOAA's WMM2025 values for 1 Jan 2025 at sea level
 near(G.declination(80, 0, Date.UTC(2025, 0, 1)), 1.28, .02, 'WMM'); near(G.declination(0, 120, Date.UTC(2025, 0, 1)), -.16, .02, 'WMM'); near(G.declination(-80, 240, Date.UTC(2025, 0, 1)), 68.78, .02, 'WMM');
 near(G.qibla({ lat: LAT, lng: LNG }).brg, 224.6, .6, 'qibla from Kuwait');

@@ -28,6 +28,17 @@ function inv(p, q) {
   return { d: B * a * (sg - ds), brg };
 }
 
+/* ---------- where the phone points, from its three angles (W3C Z-X'-Y'') ----------
+   Lying down it is the top edge; held up it is what the back camera sees, because the top edge then points at the sky
+   and its compass angle means nothing. Between the two it slides from one to the other. turn: the screen's rotation. */
+function pointing(alpha, beta, gamma, turn = 0) {
+  const a = alpha * R, b = (beta || 0) * R, g = (gamma || 0) * R, t = turn * R, sa = sin(a), ca = cos(a), sb = sin(b), cb = cos(b), sg = sin(g), cg = cos(g);
+  const x = [ca * cg - sa * sb * sg, cg * sa + ca * sb * sg, -cb * sg], y = [-cb * sa, ca * cb, sb], back = [-(ca * sg + cg * sa * sb), -(sa * sg - ca * cg * sb)];
+  const top = [0, 1, 2].map(i => y[i] * cos(t) + x[i] * sin(t)), k = Math.max(0, Math.min(1, (top[2] - .6) / .25)), w = k * k * (3 - 2 * k);
+  const unit = v => { const l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, v[1] / l]; }, p = unit(top), q = unit(back);
+  return norm360(atan2(p[0] * (1 - w) + q[0] * w, p[1] * (1 - w) + q[1] * w) / R);
+}
+
 /* ---------- UTM and MGRS ---------- */
 const BANDS = 'CDEFGHJKLMNPQRSTUVWX', N1 = F / (2 - F), K0 = .9996;
 const AA = A / (1 + N1) * (1 + N1 ** 2 / 4 + N1 ** 4 / 64);
@@ -267,6 +278,6 @@ function tiles(b, z0, z1) {   // b: [west, south, east, north]
 }
 const count = (b, z0, z1) => { let n = 0; for (let z = z0; z <= z1; z++) n += (tx(b[2], z) - tx(b[0], z) + 1) * (ty(b[1], z) - ty(b[3], z) + 1); return n; };
 
-const api = { inv, diff, norm360, toUTM, fromUTM, toMGRS, parse, format, declination, sun, moon, skyDay, moonInfo, qibla, simplify, length, tiles, count };
+const api = { pointing, inv, diff, norm360, toUTM, fromUTM, toMGRS, parse, format, declination, sun, moon, skyDay, moonInfo, qibla, simplify, length, tiles, count };
 if (typeof module !== 'undefined') module.exports = api; else root.Geo = api;
 })(typeof self !== 'undefined' ? self : this);

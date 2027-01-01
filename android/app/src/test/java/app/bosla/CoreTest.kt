@@ -60,9 +60,9 @@ class CoreTest {
 
     @Test fun widgetWords() {
         TimeZone.setDefault(TimeZone.getTimeZone("Asia/Kuwait")); val pos = JSONObject().put("lat", 29.3759).put("lng", 47.9774).put("t", day + 43000000)
-        val f = Core.face(state(true), pos, day + 43300000); assertEquals("محدق القوع", f.title); assertEquals("19.2 ميل بحري", f.big); assertEquals("شرق \u2066100°\u2069 · قبل 5 دقيقة", f.where); assertEquals("الغروب 5:00 م · فساد", f.sky)
+        val f = Core.face(state(true), pos, day + 43300000); assertEquals("محدق القوع", f.title); assertEquals("19.2 ميل بحري", f.big); assertEquals("شرق \u2066100°\u2069 · قبل 5 دقايق", f.where); assertEquals("الغروب 5:00 م · فساد", f.sky)
         assertEquals("الشروق 6:42 ص · فساد", Core.face(state(true), pos, day + 1000).sky); assertEquals("الشروق 6:42 ص · فساد", Core.face(state(true), pos, day + 70000000).sky)
-        assertEquals("", Core.face(state(true), pos, day + 40 * 86400000L).sky)
+        assertEquals("قبل 12 دقيقة", Core.ago(720000)); assertEquals("قبل ساعتين", Core.ago(7300000)); assertEquals("قبل 3 أيام", Core.ago(3 * 86400000L)); assertEquals("", Core.face(state(true), pos, day + 40 * 86400000L).sky)
         assertEquals("الغروب 5:00 م", Core.face(state(false), null, day + 43300000).big); assertEquals("ما فيه هدف", Core.face(JSONObject(), null, 0).big); assertEquals("ننتظر موقعك", Core.face(state(true), null, day).big)
     }
 

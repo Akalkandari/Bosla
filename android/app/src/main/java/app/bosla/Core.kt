@@ -54,7 +54,8 @@ object Core {
 
     data class Face(val title: String, val big: String, val where: String, val sky: String)
 
-    fun ago(ms: Long): String { val m = ms / 60000; return when { m < 2 -> "الآن"; m < 60 -> "قبل $m دقيقة"; m < 1440 -> "قبل ${m / 60} ساعة"; else -> "قبل ${m / 1440} يوم" } }
+    fun ago(ms: Long): String { val m = ms / 60000; return when { m < 2 -> "الآن"; m < 60 -> "قبل " + count(m, "دقيقة", "دقيقتين", "دقايق"); m < 1440 -> "قبل " + count(m / 60, "ساعة", "ساعتين", "ساعات"); else -> "قبل " + count(m / 1440, "يوم", "يومين", "أيام") } }
+    private fun count(n: Long, one: String, two: String, few: String) = when (n) { 1L -> one; 2L -> two; in 3..10 -> "$n $few"; else -> "$n $one" }
     fun clock(t: Long): String = SimpleDateFormat("h:mm", Locale.US).format(Date(t)) + if (SimpleDateFormat("H", Locale.US).format(Date(t)).toInt() < 12) " ص" else " م"
 
     /** What the widget says. state is what app.js tell() sent; pos is the last position: lat, lng, t. */

@@ -12,7 +12,7 @@ android {
     defaultConfig { applicationId = "app.bosla"; minSdk = 26; targetSdk = 35; versionCode = 3; versionName = "3" }
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("web"))
     signingConfigs {
-        create("own") {   // made once by the release workflow; its password lives only in the repository's secrets
+        create("own") {   // made for each build by tools/signing_key.py from the SIGN_PASSWORD secret; never stored
             storeFile = rootProject.file("signing.p12"); storeType = "pkcs12"; keyAlias = "bosla"
             storePassword = System.getenv("SIGN_PASSWORD"); keyPassword = storePassword
         }
@@ -20,7 +20,10 @@ android {
     buildTypes { release { isMinifyEnabled = false; if (System.getenv("SIGN_PASSWORD") != null) signingConfig = signingConfigs["own"] } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
-    testOptions { unitTests.isIncludeAndroidResources = true }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all { it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2/"); it.systemProperty("robolectric.dependency.repo.id", "mirror") }   // Maven Central itself turns busy servers away
+    }
     lint { disable += listOf("SetJavaScriptEnabled", "OldTargetApi") }
 }
 tasks.named("preBuild") { dependsOn(web) }

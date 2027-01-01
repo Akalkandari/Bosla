@@ -85,7 +85,7 @@ sh('svc wifi enable; svc data enable'); time.sleep(8); js("document.querySelecto
 # the newer tools: an official tide table, the anchor, a danger and a trip, all with the screen off
 js("document.querySelector('[data-tab=sky]').click()"); time.sleep(6); print('tide table:', see('الجدول الرسمي', 20)); js("document.querySelector('#v-sky').scrollTo(0, 420)"); time.sleep(1); shot('12-tide')
 js('''localStorage.setItem('bosla.wp', JSON.stringify([['aaaaaa1', 'قصار', 'risk', 29.3830], ['aaaaaa2', 'أول', 'pin', 29.3890], ['aaaaaa3', 'ثاني', 'pin', 29.3990]].map(([id, name, cat, lat]) => ({ id, t: 1, name, note: '', cat, lat, lng: 47.9774 }))))''')
-geo(29.376, 47.9774); sh(f'am force-stop {P}'); sh(f'am start -W -n {P}/.MainActivity'); time.sleep(5); walk(4, 29.376, 0)
+time.sleep(6); geo(29.376, 47.9774); sh(f'am force-stop {P}'); sh(f'am start -W -n {P}/.MainActivity'); time.sleep(5); js("document.querySelector('[data-tab=compass]').click(); document.querySelector('[data-act=stopgoal]')?.click()"); walk(4, 29.376, 0)
 def night(): sh('input keyevent KEYCODE_SLEEP'); time.sleep(1.5)
 def morning(): sh('input keyevent KEYCODE_WAKEUP'); sh('wm dismiss-keyguard'); time.sleep(3)
 notes = lambda: sh('dumpsys notification --noredact')

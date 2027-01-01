@@ -70,9 +70,9 @@ n0 = len(re.findall(r'^\[', sh(f"run-as {P} sh -c 'cat files/trip-*'"), re.M))
 sh('input keyevent KEYCODE_SLEEP'); time.sleep(2); walk(12, 29.3783, .0004)
 n1 = len(re.findall(r'^\[', sh(f"run-as {P} sh -c 'cat files/trip-*'"), re.M)); need(n1 >= n0 + 8, f'keeps drawing with the screen off ({n0} -> {n1} points)')
 sh('input keyevent KEYCODE_WAKEUP'); sh('wm dismiss-keyguard'); time.sleep(3); shot('5-after-sleep')
-print('track on screen:', js('track.pts.length + " points, " + track.m.toFixed(0) + " m"')); need(js('track.m > 500'), 'the screens took over what was drawn in the dark')
+drawn = re.search(r'(\d+) متر', js("document.querySelector('[data-act=rec]').innerText") or ''); print('track on screen:', drawn and drawn.group(1)); need(drawn and int(drawn.group(1)) > 500, 'the screens took over what was drawn in the dark')
 # the way back, and the alert with the screen off
-adb('logcat', '-c'); js('ACT.rec()'); tap('ارجع على نفس دربي'); time.sleep(3); shot('6-back')
+adb('logcat', '-c'); js("document.querySelector('[data-act=rec]').click()"); time.sleep(1); tap('ارجع على نفس دربي'); time.sleep(3); shot('6-back')
 sh('input keyevent KEYCODE_SLEEP'); time.sleep(1); walk(18, 29.3827, -.0004)
 note = sh('dumpsys notification --noredact'); need('قربت من' in note, 'rings near the target with the screen off')
 sh('input keyevent KEYCODE_WAKEUP'); sh('wm dismiss-keyguard'); time.sleep(2); sh('cmd statusbar expand-notifications'); time.sleep(2); shot('7-notification'); sh('cmd statusbar collapse'); time.sleep(1)
@@ -81,5 +81,5 @@ sh(f'am start -n {P}/.MainActivity -a app.bosla.save'); time.sleep(3); geo(29.37
 # closed by force and opened again: everything is still there
 sh(f'am force-stop {P}'); sh(f'am start -W -n {P}/.MainActivity -a app.bosla.places'); time.sleep(5); need(see('موقع 1', 15), 'saved places survive a restart'); shot('9-places')
 sh('svc wifi disable; svc data disable'); sh(f'am force-stop {P}'); sh(f'am start -W -n {P}/.MainActivity -a app.bosla.radar'); time.sleep(6); need(see('رادار', 15), 'opens with no network'); shot('10-radar')
-sh('svc wifi enable; svc data enable'); time.sleep(8); js("S.kind = 'map'; tab('map')"); time.sleep(12); shot('11-map')
+sh('svc wifi enable; svc data enable'); time.sleep(8); js("document.querySelector('[data-act=mapkind][data-v=map]').click()"); time.sleep(12); shot('11-map')
 crash = adb('logcat', '-d', '-b', 'crash'); need(P not in crash, 'no crash'); bad = [l for l in adb('logcat', '-d').splitlines() if 'Uncaught' in l]; need(not bad, f'no script errors {bad[:3]}')

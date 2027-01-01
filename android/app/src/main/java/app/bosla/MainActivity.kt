@@ -111,7 +111,7 @@ class MainActivity : Activity(), SensorEventListener {
     inner class Native {
         @JavascriptInterface fun sync(text: String) {
             val s = JSONObject(text); store.state = s
-            s.optJSONObject("last")?.let { p -> val old = store.pos; if (old == null || old.optDouble("lat") != p.getDouble("lat") || old.optDouble("lng") != p.getDouble("lng")) store.pos = p.put("t", p.optLong("t", System.currentTimeMillis())) }
+            s.optJSONObject("at")?.let { p -> if (p.optLong("t") > (store.pos?.optLong("t") ?: 0L)) store.pos = p }   // the service may know a newer place
             runOnUiThread {
                 val bg = runCatching { Color.parseColor(Core.hex(s.getJSONObject("col").getString("bg"))) }.getOrDefault(Color.BLACK); box.setBackgroundColor(bg); paintBars(bg, s.optBoolean("light"))
                 val k = "${s.opt("goal")}|${s.opt("rec")}|${s.opt("radius")}"; if (k != key) { key = k; trip() }

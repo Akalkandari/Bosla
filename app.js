@@ -387,14 +387,14 @@ function tell() {
     table = Array.from({ length: 30 }, (_, i) => { const d = midnight(m0 + i * 864e5 + 432e5), s = Geo.skyDay(d, p.lat, p.lng).sun; return { d, rise: s.rise || 0, set: s.set || 0, spring: Geo.moonInfo(d + 432e5).spring }; });
   }
   const end = S.back && S.back.pts.at(-1), g = S.back ? { name: S.back.name, lat: end[0], lng: end[1], back: true } : S.goal && goal()?.at;
-  N.sync(JSON.stringify({ goal: g ? { name: S.back ? g.name : goal().name, lat: g.lat, lng: g.lng, back: !!S.back } : null, rec: S.rec, radius: S.radius, sea: S.sea, sound: S.sound, turn: S.mag ? decl : 0, days: table, last: S.last, col: { bg: col('bg'), ink: col('ink'), dim: col('dim'), go: col('go'), goink: col('goink') }, light: S.theme === 'sport' && !S.night }));
+  N.sync(JSON.stringify({ goal: g ? { name: S.back ? g.name : goal().name, lat: g.lat, lng: g.lng, back: !!S.back } : null, rec: S.rec, radius: S.radius, sea: S.sea, sound: S.sound, turn: S.mag ? decl : 0, days: table, at: pos && { lat: pos.lat, lng: pos.lng, t: Math.round(pos.t) }, col: { bg: col('bg'), ink: col('ink'), dim: col('dim'), go: col('go'), goink: col('goink') }, light: S.theme === 'sport' && !S.night }));
 }
 window.boslaTurn = (a, free, poor) => { mag = a; badMag = false; if (free != null) { gyro = free; gyroAt = performance.now(); magnet(a); } badMag = badMag || poor; if (!$('#start').hidden) started(); wake(); };
 window.boslaBack = () => { if (job) return true; if (dlg.open) { closeSheet(); return true; } if (S.tab !== 'compass') { tab('compass'); return true; } return false; };
 window.boslaDo = async () => {   // the widget's and the icon's buttons, and "stop" in the notification
   if (!ready) return;
   if (N.stopped()) { S.goal = S.back = null; if (track) await endRecord(); keep(); paint(); awake(); }
-  if (track) pull();
+  if (track) { pull(); paint(); }
   const a = N.action(); if (!a) return; closeSheet();
   if (a === 'save') { tab('compass'); ACT.savehere(); } else if (a === 'radar') { S.kind = 'radar'; tab('map'); } else if (a === 'places') tab('places'); else tab('compass');
 };
